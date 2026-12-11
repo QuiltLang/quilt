@@ -6,6 +6,11 @@
 
 #[cfg(feature = "bash")]
 use super::bash::lang::{BashLanguage, DynBashLanguage};
+#[cfg(feature = "cpp")]
+use super::cpp::{
+    lang::{CppLanguage, DynCppLanguage},
+    meta::CppMetaLanguage,
+};
 #[cfg(feature = "html")]
 use super::html::{
     lang::{DynHtmlLanguage, HtmlLanguage},
@@ -685,6 +690,10 @@ mod tests {
         let cases: &[(&str, Option<&str>, Option<&str>)] = &[
             #[cfg(feature = "bash")]
             ("bash", Some("#"), Some("#")),
+            #[cfg(feature = "cpp")]
+            ("cpp", Some("//"), Some("//")),
+            #[cfg(feature = "cpp")]
+            ("cxx", Some("//"), Some("//")),
             #[cfg(feature = "html")]
             ("html", None, None),
             #[cfg(feature = "lean")]
@@ -726,7 +735,7 @@ mod tests {
 }
 
 // Languages absent from `metas` (text, wgsl, sql) are target languages only —
-// the host's MetaLanguage drives expansion. Nix, Lean and the two shells are
+// the host's MetaLanguage drives expansion. Nix, Lean, C++ and the two shells are
 // both: quotable targets *and* string-based hosts (their metas generate code as
 // strings, see `langs::nix::meta` / `langs::lean::meta` /
 // `langs::shell::meta`). HTML is a quotable target *and* an identity host: an
@@ -735,6 +744,7 @@ mod tests {
 define_omni! {
     languages {
         bash if "bash"   => Bash(BashLanguage, DynBashLanguage):       ["bash"];
+        cpp  if "cpp"    => Cpp(CppLanguage, DynCppLanguage):          ["cpp", "cxx", "cc", "hpp"];
         html if "html"   => Html(HtmlLanguage, DynHtmlLanguage):       ["html"];
         lean if "lean"   => Lean(LeanLanguage, DynLeanLanguage):       ["lean", "lean4"];
         nix  if "nix"    => Nix(NixLanguage, DynNixLanguage):          ["nix"];
@@ -748,6 +758,7 @@ define_omni! {
     }
     metas {
         bash if "bash"   => Bash(BashMetaLanguage):                    ["bash"];
+        cpp  if "cpp"    => Cpp(CppMetaLanguage):                      ["cpp", "cxx", "cc", "hpp"];
         html if "html"   => Html(HtmlMetaLanguage):                    ["html"];
         lean if "lean"   => Lean(LeanMetaLanguage):                    ["lean", "lean4"];
         nix  if "nix"    => Nix(NixMetaLanguage):                      ["nix"];

@@ -196,6 +196,193 @@
       ]
     },
     {
+      "name": "cpp",
+      "display": "C++",
+      "aliases": [
+        "cxx",
+        "cc",
+        "hpp"
+      ],
+      "feature": "cpp",
+      "blurb": "A quotable target and a string-based host. Generate classes, functions and whole headers at build time; as a host, a `.cpp.quilt` metaprogram expands to plain C++ that builds the output as a `std::string` concatenation of raw string literals.",
+      "meta_kind": "string",
+      "lang_src": "quilt/src/langs/cpp/lang.rs",
+      "meta_src": "quilt/src/langs/cpp/meta.rs",
+      "cells": [
+        {
+          "axis": "quotable",
+          "status": "supported",
+          "verified_by": "quotable/cpp",
+          "detail": [
+            "expression → Tuple binary_expression ⟨·, \" \", ·, \" \", ·⟩",
+            "call → Tuple call_expression ⟨·, ·⟩",
+            "statement → Tuple return_statement ⟨·, \" \", ·, ·⟩",
+            "function → Tuple function_definition ⟨·, \" \", ·, \" \", ·⟩",
+            "class → Tuple translation_unit ⟨·, ·⟩",
+            "template → Tuple template_declaration ⟨·, \" \", ·, ⏎, ·⟩",
+            "parameter → Tuple parameter_declaration ⟨·, \" \", ·, ·⟩"
+          ]
+        },
+        {
+          "axis": "hole-positions",
+          "status": "supported",
+          "note": "`__QUILT_HOLE__` is a valid C++ identifier, so it parses unpatched in expression, type, declarator and name position. A hole alone on its line stands for a whole statement (in a function body) or definition (in a file, namespace or class): `CppLanguage::parse_pre` gives it the `;` an identifier needs to be one and takes it back out of the tree",
+          "verified_by": "hole-positions/cpp",
+          "detail": [
+            "expression_position: expr",
+            "type_position: expr",
+            "statement_position: stmt",
+            "member_position: item",
+            "namespace_position: item",
+            "multi_line_expression: expr"
+          ]
+        },
+        {
+          "axis": "variadic-containers",
+          "status": "supported",
+          "verified_by": "variadic-containers/cpp",
+          "detail": [
+            "translation_unit",
+            "compound_statement",
+            "field_declaration_list",
+            "argument_list",
+            "initializer_list",
+            "parameter_list"
+          ]
+        },
+        {
+          "axis": "kind-classification",
+          "status": "supported",
+          "verified_by": "kind-classification/cpp",
+          "detail": [
+            "binary_expression = Expr",
+            "call_expression = Expr",
+            "class_specifier = Item",
+            "declaration = Stmt",
+            "function_definition = Item",
+            "namespace_definition = Item",
+            "return_statement = Stmt",
+            "template_declaration = Item"
+          ]
+        },
+        {
+          "axis": "lift-into",
+          "status": "supported",
+          "note": "numbers are one signed `number_literal` (a `u` suffix above `i64::MAX`; no `i128`/`u128` impls, since C++ has no 128-bit literal), strings a narrow `string_literal` escaped with octal rather than greedy `\\x` escapes, lists a braced `initializer_list`",
+          "verified_by": "lift-into/cpp",
+          "detail": [
+            "u32:3 → 3",
+            "i32:-7 → -7",
+            "f32:1.5 → 1.5",
+            "f32:-1.5 → -1.5",
+            "bool:true → true",
+            "bool:false → false",
+            "str:plain → \"hi\"",
+            "str:tricky → \"a\\\"b\\\\c${d}\"",
+            "str:control → \"a\\001b?\\?=c\""
+          ]
+        },
+        {
+          "axis": "highlights",
+          "status": "supported",
+          "verified_by": "highlights/cpp",
+          "detail": [
+            "quilt::grammars::cpp::HIGHLIGHTS_QUERY"
+          ]
+        },
+        {
+          "axis": "host",
+          "status": "supported",
+          "verified_by": "host/cpp",
+          "detail": [
+            "meta_kind = string"
+          ]
+        },
+        {
+          "axis": "lift-from",
+          "status": "supported",
+          "note": "`↑(n)` is `std::to_string(n)`: homogeneous only, since a string-based host has no `QTerm` runtime to build another language's literal with",
+          "verified_by": "lift-from/cpp",
+          "detail": [
+            "cpp → std::to_string",
+            "cxx → std::to_string",
+            "cc → std::to_string",
+            "hpp → std::to_string"
+          ]
+        },
+        {
+          "axis": "reduce",
+          "status": "unsupported",
+          "note": "no reduce backend: the string-based meta has no `QTerm` runtime to evaluate a fragment against — compute the value in ordinary C++ and splice it with `↙…↘`",
+          "verified_by": "reduce/cpp"
+        },
+        {
+          "axis": "machine",
+          "status": "unsupported",
+          "note": "no machine: C++ has no interpreter to keep alive, and a replay machine would recompile the whole history per feed",
+          "verified_by": "machine/cpp"
+        },
+        {
+          "axis": "emit",
+          "status": "supported",
+          "note": "the functional reading of emit: `←(items)` joins a range of `std::string` fragments (a `std::vector` filled in an ordinary loop) into the surrounding container, one per line, through an immediately-invoked generic lambda (C++14). Joined fragments keep their own indentation, not the container's",
+          "verified_by": "emit/cpp",
+          "detail": [
+            "← → [](const auto& items) { std::string s; bool first = true; for (const auto& item : items) { if (!first) s += '\\n'; first = false; s += item; } return s; }",
+            "type_str → std::string",
+            "name_str → std::string"
+          ]
+        },
+        {
+          "axis": "pattern-match",
+          "status": "unsupported",
+          "note": "no `pattern_tag`/`pattern_var` implementation; C++ fragments can still be destructured by a Rust host",
+          "verified_by": "pattern-match/cpp"
+        },
+        {
+          "axis": "runnable",
+          "status": "unsupported",
+          "note": "C++ is compiled, not interpreted, so there is no shebang runner: compile the expanded file and run the binary",
+          "verified_by": "runnable/cpp"
+        },
+        {
+          "axis": "runtime-binding",
+          "status": "unsupported",
+          "note": "string-based meta: generated code is a `std::string`, so the only runtime an expanded file needs is `<string>`, which `quilt expand` includes",
+          "verified_by": "runtime-binding/cpp"
+        },
+        {
+          "axis": "glyph-collisions",
+          "status": "supported",
+          "verified_by": "glyph-collisions/cpp",
+          "detail": [
+            "no Quilt glyph is cpp syntax (declared, not probed)"
+          ]
+        },
+        {
+          "axis": "chain-member",
+          "status": "supported",
+          "verified_by": "chain-member/cpp",
+          "detail": [
+            "bare `↖…↗` in a chain resolves to cpp"
+          ]
+        },
+        {
+          "axis": "header-comment",
+          "status": "supported",
+          "verified_by": "header-comment/cpp",
+          "detail": [
+            "//"
+          ]
+        },
+        {
+          "axis": "lsp",
+          "status": "supported",
+          "note": "a host and target adapter proxying to clangd (`QUILT_LSP_CLANGD` to override), with in-process highlighting from the vendored C + C++ queries; downstream diagnostics are off, since a quoted fragment is rarely a whole translation unit"
+        }
+      ]
+    },
+    {
       "name": "html",
       "display": "HTML",
       "aliases": [],
@@ -1017,7 +1204,11 @@
             "ts → qlift_to::<TypeScript>()",
             "html → qlift_to::<Html>()",
             "text → qlift_to::<Text>()",
-            "txt → qlift_to::<Text>()"
+            "txt → qlift_to::<Text>()",
+            "cpp → qlift_to::<Cpp>()",
+            "cxx → qlift_to::<Cpp>()",
+            "cc → qlift_to::<Cpp>()",
+            "hpp → qlift_to::<Cpp>()"
           ]
         },
         {

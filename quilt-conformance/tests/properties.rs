@@ -400,7 +400,7 @@ fn quarantined(language: &str, text: &str) -> Option<u32> {
 /// have no float or bool impl. A missing arm has to be a compile error, not a
 /// silently skipped property.
 fn lift_arbitrary(marker: &str, v: &Val) -> Option<Arc<QTerm>> {
-    use quilt::lift::{Bash, Lean, Nix, Python, QLiftTo as _, Rust, Sql, Wgsl, Zsh};
+    use quilt::lift::{Bash, Cpp, Lean, Nix, Python, QLiftTo as _, Rust, Sql, Wgsl, Zsh};
     Some(match (marker, v) {
         ("Rust", Val::U32(x)) => x.qlift_to::<Rust>(),
         ("Rust", Val::I32(x)) => x.qlift_to::<Rust>(),
@@ -425,6 +425,12 @@ fn lift_arbitrary(marker: &str, v: &Val) -> Option<Arc<QTerm>> {
         ("Lean", Val::F32(x)) => x.qlift_to::<Lean>(),
         ("Lean", Val::Bool(x)) => x.qlift_to::<Lean>(),
         ("Lean", Val::Str(x)) => x.as_str().qlift_to::<Lean>(),
+
+        ("Cpp", Val::U32(x)) => x.qlift_to::<Cpp>(),
+        ("Cpp", Val::I32(x)) => x.qlift_to::<Cpp>(),
+        ("Cpp", Val::F32(x)) => x.qlift_to::<Cpp>(),
+        ("Cpp", Val::Bool(x)) => x.qlift_to::<Cpp>(),
+        ("Cpp", Val::Str(x)) => x.as_str().qlift_to::<Cpp>(),
 
         // WGSL has numeric and bool literals but no string type.
         ("Wgsl", Val::U32(x)) => x.qlift_to::<Wgsl>(),
@@ -564,6 +570,7 @@ lift_properties! {
     lift_bash => "bash",
     lift_zsh => "zsh",
     lift_sql => "sql",
+    lift_cpp => "cpp",
 }
 
 /* ══════════════════════════ SQL dialects ═══════════════════════════ */

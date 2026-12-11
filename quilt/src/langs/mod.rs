@@ -12,6 +12,8 @@ pub mod bootstrap;
 pub mod chain;
 // The identity meta both `text` and `html` are dialects of; ungated, because
 // either may be enabled without the other.
+#[cfg(feature = "cpp")]
+pub mod cpp;
 pub mod hold;
 #[cfg(feature = "html")]
 pub mod html;

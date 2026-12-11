@@ -159,6 +159,7 @@ fn corpus_is_complete() {
         "target_parse_error.rs.quilt",
         // heterogeneous operators with no spelling for that pair
         "python_lift_into_wgsl.py.quilt",
+        "cpp_lift_into_python.cpp.quilt",
         "rust_reduce_via_wgsl.rs.quilt",
         // …and inside a text quote's `"…"`, where the expander spells the lift
         // for a position the author never named: the error must still be
@@ -172,6 +173,7 @@ fn corpus_is_complete() {
         "lean_reduce.lean.quilt",
         "nix_reduce.nix.quilt",
         "nix_type_annotation.nix.quilt",
+        "cpp_reduce.cpp.quilt",
     ];
     let mut expected: Vec<String> = expected.iter().map(ToString::to_string).collect();
     expected.sort();

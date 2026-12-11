@@ -71,6 +71,7 @@ pub struct CommentSyntax {
     feature = "lean",
     feature = "nix",
     feature = "sql",
+    feature = "cpp",
 ))]
 fn line_comment(lang: &str) -> &'static str {
     quilt::langs::line_comment(lang)
@@ -176,6 +177,10 @@ pub fn is_known_lang(key: &str) -> bool {
             | "sql"
             | "mysql"
             | "mariadb"
+            | "cpp"
+            | "cxx"
+            | "cc"
+            | "hpp"
     )
 }
 
@@ -236,6 +241,8 @@ pub fn language_adapter(key: &str) -> Option<&'static dyn LanguageAdapter> {
         "nix" => Some(&NIX),
         #[cfg(feature = "sql")]
         "sql" | "mysql" | "mariadb" => Some(&SQL),
+        #[cfg(feature = "cpp")]
+        "cpp" | "cxx" | "cc" | "hpp" => Some(&CPP),
         _ => None,
     }
 }
@@ -249,6 +256,8 @@ pub fn meta_adapter(key: &str) -> Option<&'static dyn MetaLanguageAdapter> {
         "py" | "python" => Some(&PYTHON),
         #[cfg(feature = "lean")]
         "lean" | "lean4" => Some(&LEAN),
+        #[cfg(feature = "cpp")]
+        "cpp" | "cxx" | "cc" | "hpp" => Some(&CPP),
         _ => None,
     }
 }
@@ -262,7 +271,7 @@ pub fn meta_adapter(key: &str) -> Option<&'static dyn MetaLanguageAdapter> {
 /// their fragments are projected so the in-process tree-sitter highlighter
 /// ([`crate::tshl`]) can produce semantic tokens, but nothing is `didOpen`ed.
 ///
-/// Lean is listed *despite* being a host, because `lean↖…↗` most often appears
+/// Lean and C++ are listed *despite* being hosts, because `lean↖…↗` most often appears
 /// inside a Rust or Python ground file, where it is a genuine embedded target.
 /// When Lean is itself the ground language the caller skips it here, so its
 /// quotes ride the merged ground projection like any other host's.
@@ -282,6 +291,8 @@ pub fn embedded_adapters() -> Vec<&'static dyn LanguageAdapter> {
         &NIX,
         #[cfg(feature = "sql")]
         &SQL,
+        #[cfg(feature = "cpp")]
+        &CPP,
     ];
     adapters.to_vec()
 }
@@ -893,6 +904,124 @@ impl MetaLanguageAdapter for LeanAdapter {
     }
 }
 
+/* ---------------------------------- C++ --------------------------------- */
+
+#[cfg(feature = "cpp")]
+static CPP: CppAdapter = CppAdapter;
+
+/// The C++ adapter — a host (`langs::cpp::meta`, string-based like Lean's)
+/// and a target, so it implements both traits. It proxies to clangd, which
+/// analyzes a file standalone with fallback flags when there is no
+/// `compile_commands.json`.
+#[cfg(feature = "cpp")]
+pub struct CppAdapter;
+
+#[cfg(feature = "cpp")]
+impl LanguageAdapter for CppAdapter {
+    fn language_id(&self) -> &'static str {
+        "cpp"
+    }
+    fn virtual_extension(&self) -> &'static str {
+        "cpp"
+    }
+    fn server_command(&self) -> Option<(String, Vec<String>)> {
+        // Overridable via `QUILT_LSP_CLANGD` (whitespace-separated, e.g. a
+        // versioned binary or extra flags); defaults to `clangd` on `PATH`.
+        let cmd = match std::env::var("QUILT_LSP_CLANGD") {
+            Ok(s) if !s.trim().is_empty() => {
+                let mut parts = s.split_whitespace().map(str::to_string);
+                let program = parts.next().unwrap_or_else(|| "clangd".to_string());
+                (program, parts.collect())
+            }
+            _ => ("clangd".to_string(), Vec::new()),
+        };
+        Some(cmd)
+    }
+    fn splice_placeholder(&self) -> &'static str {
+        // An identifier, so it parses wherever the hole does — which is the
+        // same reason quilt's own C++ hole is an identifier.
+        "__q__"
+    }
+    fn wrap_fragment(&self, _n: usize) -> (String, String) {
+        // A C++ quote is an expression, a statement or a definition, and no
+        // one wrapper holds all three (a function body rejects a definition, a
+        // file rejects a bare expression), so — as for Lean — fragments are
+        // only kept apart, not placed in a context they might not fit.
+        ("\n".to_string(), "\n".to_string())
+    }
+    fn comment_syntax(&self) -> CommentSyntax {
+        CommentSyntax {
+            line: line_comment("cpp"),
+            block_open: "/*",
+            block_close: "*/",
+        }
+    }
+    fn publishes_diagnostics(&self) -> bool {
+        // Off, for the reason [`Self::wrap_fragment`] gives: a fragment is
+        // rarely a valid translation unit on its own (`a + ↙b↘` is an
+        // expression with no statement around it, `return x;` is a statement
+        // with no function), so clangd would mark most quotes red for being
+        // quotes. Highlighting, hover and go-to-definition are unaffected.
+        false
+    }
+}
+
+#[cfg(feature = "cpp")]
+impl MetaLanguageAdapter for CppAdapter {
+    fn glyph_placeholder(&self) -> &'static str {
+        // The same `__q__` the prologue declares. C++ spells every glyph as a
+        // call — `↑(n)`, `←(items)`, `⟨N⟩(s)` — so the placeholder is called.
+        "__q__"
+    }
+    fn ground_prologue(&self) -> &'static str {
+        // The `<string>` include `quilt expand` injects for this host (every
+        // fragment is a `std::string`), and the one name every placeholder
+        // resolves to: an object that can be called with anything and
+        // converts to a `std::string`, so `↑(n)`, `←(items)` and a reabsorbed
+        // quote all have the type the ground line consuming them expects.
+        "#include <string>\n\
+         inline struct { template <class... A> std::string operator()(A&&...) const { return {}; } \
+         operator std::string() const { return {}; } } __q__;\n"
+    }
+    fn splice_block(&self) -> SpliceBlock {
+        // A parenthesized comma expression ending in the placeholder: `(__q__)`
+        // for a quote with no ground splices, `(a, b, __q__)` when stage-0
+        // `↙…↘` splices are reabsorbed (so clangd resolves the names they
+        // reference). C++ has no trailing comma in a call, which is why the
+        // list ends in `__q__` rather than in the last terminator — and the
+        // value of the whole is `__q__`, which converts to a `std::string`.
+        SpliceBlock {
+            open: "(",
+            terminator: ", ",
+            close: "__q__)",
+        }
+    }
+    fn find_root(&self, file: &Path) -> Option<PathBuf> {
+        // Root at the nearest directory clangd would take its flags from —
+        // `compile_commands.json` or `compile_flags.txt` — else at the file's
+        // own directory (standalone, with clangd's fallback flags).
+        let mut dir = file.parent()?.to_path_buf();
+        let fallback = dir.clone();
+        loop {
+            if has_compile_db(&dir) {
+                return Some(dir);
+            }
+            if !dir.pop() {
+                return Some(fallback);
+            }
+        }
+    }
+    fn is_detached_root(&self, root: &Path) -> bool {
+        !has_compile_db(root)
+    }
+}
+
+/// Whether `dir` holds a clangd compilation database.
+#[cfg(feature = "cpp")]
+fn has_compile_db(dir: &Path) -> bool {
+    dir.join("compile_commands.json").exists() || dir.join("compile_flags.txt").exists()
+}
+
 /// Whether `dir` is the root of a Lake package (Lean's build tool). Lake
 /// accepts either the TOML or the Lean-DSL spelling of its manifest.
 #[cfg(feature = "lean")]
@@ -928,6 +1057,8 @@ mod tests {
             ("nix", "nix"),
             ("sql", "sql"),
             ("mysql", "sql"),
+            ("cpp", "cpp"),
+            ("cxx", "cpp"),
         ] {
             let Some(adapter) = language_adapter(key) else {
                 continue; // this language is not compiled in
@@ -971,6 +1102,33 @@ mod tests {
             lang_chain(&url("file:///x/thm.lean.rs.quilt")),
             ["rs", "lean"]
         );
+    }
+
+    #[test]
+    #[cfg(feature = "cpp")]
+    fn cpp_is_a_target_and_a_host() {
+        for key in ["cpp", "cxx", "cc", "hpp"] {
+            assert_eq!(language_adapter(key).unwrap().language_id(), "cpp");
+            assert!(meta_adapter(key).is_some());
+        }
+        assert!(embedded_adapters().iter().any(|a| a.language_id() == "cpp"));
+        assert_eq!(lang_chain(&url("file:///x/gen.cpp.quilt")), ["cpp"]);
+        assert_eq!(
+            lang_chain(&url("file:///x/gen.cpp.rs.quilt")),
+            ["rs", "cpp"]
+        );
+        // The splice block is a valid comma expression with no ground splices
+        // and with some, and the prologue declares what it ends in.
+        let b = meta_adapter("cpp").unwrap().splice_block();
+        assert_eq!(format!("{}{}", b.open, b.close), "(__q__)");
+        assert_eq!(
+            format!("{}a{}b{}{}", b.open, b.terminator, b.terminator, b.close),
+            "(a, b, __q__)"
+        );
+        assert!(meta_adapter("cpp")
+            .unwrap()
+            .ground_prologue()
+            .contains("__q__;"));
     }
 
     /// Lean is also a *host*: a `.lean.quilt` file resolves a

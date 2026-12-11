@@ -57,6 +57,9 @@ pub struct Lean;
 /// Marker: the TypeScript object language.
 pub struct TypeScript;
 
+/// Marker: the C++ object language.
+pub struct Cpp;
+
 /// Marker: the HTML object language. A value lifts to an entity-escaped `text`
 /// node — the same rule as the Python and TypeScript runtimes' `qlift_html`,
 /// which call [`escape_html`] too.
@@ -168,6 +171,52 @@ pub fn ts_dquote_escape(s: &str) -> String {
         }
     }
     out
+}
+
+/**************************************************************/
+// C++. A string lifts to a double-quoted `string_literal`; a number to a
+// `number_literal`, under a `unary_expression` when negative (the literal is
+// unsigned in the grammar, as in TypeScript and Lean).
+
+/// Escape a string for inclusion in a C++ double-quoted (narrow) string
+/// literal: `"` and `\` backslash-escaped, `\n` `\r` `\t` spelled short, every
+/// other ASCII control character as a three-digit octal escape — never `\x`,
+/// which swallows every hex digit after it, so `"\x01a"` would be one
+/// character — and a non-ASCII control as `\uXXXX`. A `?` after a `?` is
+/// escaped too, so no `??=`-style trigraph forms under a pre-C++17 `-std`.
+/// Everything else, UTF-8 included, is written as itself.
+#[must_use]
+pub fn cpp_dquote_escape(s: &str) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '"' | '\\' => {
+                out.push('\\');
+                out.push(c);
+            }
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '?' if out.ends_with('?') => out.push_str("\\?"),
+            c if c.is_ascii_control() => write!(out, "\\{:03o}", c as u32).unwrap(),
+            c if c.is_control() => write!(out, "\\u{:04x}", c as u32).unwrap(),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// The decimal text of an unsigned magnitude, as a C++ literal of an integer
+/// type it fits: a `u` suffix above `i64::MAX`, where an unsuffixed decimal
+/// literal has no signed type to be.
+#[must_use]
+pub fn cpp_uint_text(n: u64) -> String {
+    if n > i64::MAX.unsigned_abs() {
+        format!("{n}u")
+    } else {
+        n.to_string()
+    }
 }
 
 /**************************************************************/

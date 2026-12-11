@@ -203,6 +203,24 @@ pub fn highlighter(lang_id: &str) -> Option<&'static Highlighter> {
             })
             .as_ref()
         }
+        #[cfg(feature = "cpp")]
+        "cpp" => {
+            static CPP: std::sync::OnceLock<Option<Highlighter>> = std::sync::OnceLock::new();
+            CPP.get_or_init(|| {
+                // Upstream tree-sitter-cpp's query, which `; inherits: c` —
+                // `bin/sync-grammars` vendors C's query in front of it as one
+                // file. Upstream-flavored like bash's: the generic patterns
+                // come first (C's `(identifier) @variable`) and the specific
+                // ones after them (C++'s `(namespace_identifier) @type`), so
+                // last wins.
+                Highlighter::new(
+                    quilt::grammars::cpp::LANGUAGE.into(),
+                    quilt::grammars::cpp::HIGHLIGHTS_QUERY,
+                    Order::LastWins,
+                )
+            })
+            .as_ref()
+        }
         #[cfg(feature = "sql")]
         "sql" => {
             static SQL: std::sync::OnceLock<Option<Highlighter>> = std::sync::OnceLock::new();
@@ -676,6 +694,24 @@ mod tests {
         assert!(got.contains(&("FROM", "keyword")), "{got:?}");
         assert!(got.contains(&("'ada'", "string")), "{got:?}");
         assert!(got.contains(&("-- who", "comment")), "{got:?}");
+    }
+
+    /// Guards the vendored C++ query — C's and C++'s, concatenated by
+    /// `bin/sync-grammars` — against grammar drift: a query that fails to
+    /// compile would silently disable C++ highlighting.
+    #[test]
+    #[cfg(feature = "cpp")]
+    fn highlights_basic_cpp() {
+        let src = "namespace n { int f(int x) { return x + 1; } } // one\nauto s = \"hi\";\n";
+        let got = span_text(
+            src,
+            &highlighter("cpp").expect("cpp query compiles").spans(src),
+        );
+        assert!(got.contains(&("namespace", "keyword")), "{got:?}");
+        assert!(got.contains(&("return", "keyword")), "{got:?}");
+        assert!(got.contains(&("\"hi\"", "string")), "{got:?}");
+        assert!(got.contains(&("1", "number")), "{got:?}");
+        assert!(got.contains(&("// one", "comment")), "{got:?}");
     }
 
     /// Guards the vendored Lean query against grammar drift: `Highlighter::new`
