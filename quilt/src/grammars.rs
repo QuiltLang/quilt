@@ -78,4 +78,5 @@ grammar!("html", html, LANGUAGE, tree_sitter_html, highlights);
 grammar!("zsh", zsh, LANGUAGE, tree_sitter_zsh, highlights);
 grammar!("nix", nix, LANGUAGE, tree_sitter_nix, highlights);
 grammar!("sql", sql, LANGUAGE, tree_sitter_sql, highlights);
+grammar!("c", c, LANGUAGE, tree_sitter_c, highlights);
 grammar!("cpp", cpp, LANGUAGE, tree_sitter_cpp, highlights);

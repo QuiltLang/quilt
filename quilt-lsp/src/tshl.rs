@@ -203,11 +203,25 @@ pub fn highlighter(lang_id: &str) -> Option<&'static Highlighter> {
             })
             .as_ref()
         }
+        #[cfg(feature = "c")]
+        "c" => {
+            static C: std::sync::OnceLock<Option<Highlighter>> = std::sync::OnceLock::new();
+            C.get_or_init(|| {
+                // tree-sitter-c's own query, the first half of C++'s: generic
+                // patterns first, specific after, so last wins.
+                Highlighter::new(
+                    quilt::grammars::c::LANGUAGE.into(),
+                    quilt::grammars::c::HIGHLIGHTS_QUERY,
+                    Order::LastWins,
+                )
+            })
+            .as_ref()
+        }
         #[cfg(feature = "cpp")]
         "cpp" => {
             static CPP: std::sync::OnceLock<Option<Highlighter>> = std::sync::OnceLock::new();
             CPP.get_or_init(|| {
-                // Upstream tree-sitter-cpp's query, which `; inherits: c` —
+                // tree-sitter-cpp's query, which `; inherits: c` —
                 // `bin/sync-grammars` vendors C's query in front of it as one
                 // file. Upstream-flavored like bash's: the generic patterns
                 // come first (C's `(identifier) @variable`) and the specific
@@ -699,6 +713,18 @@ mod tests {
     /// Guards the vendored C++ query — C's and C++'s, concatenated by
     /// `bin/sync-grammars` — against grammar drift: a query that fails to
     /// compile would silently disable C++ highlighting.
+    #[test]
+    #[cfg(feature = "c")]
+    fn highlights_basic_c() {
+        let src = "#include <stdio.h>\nstatic int f(int x) { return x + 1; } // one\nconst char *s = \"hi\";\n";
+        let got = span_text(src, &highlighter("c").expect("c query compiles").spans(src));
+        assert!(got.contains(&("#include", "keyword")), "{got:?}");
+        assert!(got.contains(&("return", "keyword")), "{got:?}");
+        assert!(got.contains(&("\"hi\"", "string")), "{got:?}");
+        assert!(got.contains(&("1", "number")), "{got:?}");
+        assert!(got.contains(&("// one", "comment")), "{got:?}");
+    }
+
     #[test]
     #[cfg(feature = "cpp")]
     fn highlights_basic_cpp() {

@@ -1,0 +1,72 @@
+#!/usr/bin/env quilt
+//! Generate a C lookup table and its accessors from a Rust table.
+//!
+//! C is a target language here: it appears inside c quote brackets in a Rust
+//! host. Quilt parses each fragment with the vendored tree-sitter-c grammar,
+//! the Rust host splices values in at generation time, and .coparse() writes
+//! the tree back out as C.
+//!
+//! * The name placeholder turns a Rust string into a C identifier.
+//! * The lift operator turns a value into a C literal: a string becomes an
+//!   escaped string literal, a number a number literal, a Vec a braced
+//!   initializer list.
+//! * A quote emitted in a ground loop becomes one statement per iteration:
+//!   the hole it fills sits alone on its line in a function body, so it stands
+//!   for whole statements rather than an expression.
+
+fn main() -> Result<()> {
+    // (enum constant, display name, unit price in cents)
+    let fruits = [
+        ("APPLE", "apple", 45),
+        ("PEAR", "pear \"Bartlett\"", 60),
+        ("QUINCE", "quince??", 120),
+    ];
+    let discounts: Vec<i32> = vec![0, 5, 10, 20];
+
+    let file = c↖
+        #include <stdio.h>
+
+        // Generated from the table in c_table.rs.quilt.
+        enum fruit { ↙{
+            for (i, (konst, _, _)) in fruits.into_iter().enumerate() {
+                if i > 0 {
+                    ", ".←;
+                }
+                ⟨N⟩(konst).←;
+            }
+        }↘ };
+
+        static const int discounts[] = ↙discounts.↑↘;
+
+        const char *fruit_name(enum fruit f) {
+          switch (f) {
+            ↙{
+                for (i, (konst, display, _)) in fruits.into_iter().enumerate() {
+                    if i > 0 {
+                        NL.←;
+                    }
+                    c↖case ↙⟨N⟩(konst)↘: return ↙display.↑↘;↗.←;
+                }
+            }↘
+          }
+          return 0;
+        }
+
+        int fruit_price(enum fruit f) {
+          switch (f) {
+            ↙{
+                for (i, (konst, _, cents)) in fruits.into_iter().enumerate() {
+                    if i > 0 {
+                        NL.←;
+                    }
+                    c↖case ↙⟨N⟩(konst)↘: return ↙cents.↑↘;↗.←;
+                }
+            }↘
+          }
+          return -1;
+        }
+    ↗;
+
+    println!("{}", file.coparse());
+    Ok(())
+}

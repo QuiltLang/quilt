@@ -3,7 +3,7 @@
 //!
 //! * `rust` / `python` — the host parsers, tied to the `parse` umbrella feature.
 //! * `typescript` / `wgsl` / `bash` / `html` / `zsh` / `nix` / `lean` / `sql` /
-//!   `cpp` — each behind its own feature (all of which imply `parse`).
+//!   `c` / `cpp` — each behind its own feature (all of which imply `parse`).
 //!
 //! A `default-features = false` build (e.g. nanobots on `wasm32`) enables none
 //! of these, so no C is compiled and the crate stays tree-sitter-free.
@@ -81,6 +81,7 @@ fn main() {
         "nix",
         "lean",
         "sql",
+        "c",
         "cpp",
     ] {
         if feature(lang) {

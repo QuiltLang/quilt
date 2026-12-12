@@ -3,6 +3,8 @@ pub mod arity;
 pub mod bash;
 #[cfg(feature = "bootstrap")]
 pub mod bootstrap;
+#[cfg(feature = "c")]
+pub mod c;
 #[cfg(any(
     feature = "rust",
     feature = "bootstrap",
@@ -10,10 +12,14 @@ pub mod bootstrap;
     feature = "typescript"
 ))]
 pub mod chain;
-// The identity meta both `text` and `html` are dialects of; ungated, because
-// either may be enabled without the other.
+// What C and C++ share: the statement-hole parse and the string-host
+// rendering.
+#[cfg(any(feature = "c", feature = "cpp"))]
+pub mod clike;
 #[cfg(feature = "cpp")]
 pub mod cpp;
+// The identity meta both `text` and `html` are dialects of; ungated, because
+// either may be enabled without the other.
 pub mod hold;
 #[cfg(feature = "html")]
 pub mod html;

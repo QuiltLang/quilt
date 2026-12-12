@@ -15,6 +15,7 @@ Each language lives in its own subdirectory and contributes (at minimum) a `lang
 | [Bash, Zsh](#zsh-zsh-and-bash-bash--target-and-host) | `bash`, `zsh` | target + host | string-based | persistent shell |
 | [Nix](#nix-nix--target-and-host) | `nix` | target + host | string-based | — |
 | [Lean](#lean-lean-lean4--target-and-host) | `lean`, `lean4` | target + host | string-based | replay (`lean`) |
+| [C](#c-c-h--target-and-host) | `c`, `h` | target + host | string-based | — |
 | [C++](#c-cpp-cxx-cc-hpp--target-and-host) | `cpp`, `cxx`, `cc`, `hpp` | target + host | string-based | — |
 | [Text](#text-txt--target-only) | `text`, `txt` | target | identity (not registered) | — |
 
@@ -588,11 +589,51 @@ expands to the Lean metaprogram `… s!"@[{attr}] theorem {name} (n : Nat) : n +
 
 ---
 
+## C (`c`, `h`) — target *and* host
+
+**Files:** `langs/c/lang.rs`, `langs/c/meta.rs`, `langs/c/ops.rs`, and the shared `langs/clike/` (`lang.rs`: the statement-hole parse; `strhost.rs`: the string-host machinery)
+
+C, parsed with [`tree-sitter-c`](https://github.com/tree-sitter/tree-sitter-c) (vendored from the unpatched `QuiltLang/tree-sitter-c` fork) — the grammar tree-sitter-cpp is built on, so the two agree on every node kind the parse cares about and share all of it (`CLikeLanguage<P>`), differing only in their providers.
+
+### As a target
+
+Holes work as for C++: `__QUILT_HOLE__` is an identifier, a hole alone on its line stands for a statement or a definition (it gets a `;`, taken back out of the tree, tried before the plain parse and kept only if the text round-trips), and a bare expression is retried as `q(…);`. Unlike C++, C does not take a braced list as an argument, so an initializer list parses only where C allows one — in an initializer. A preprocessor directive on the last line of a quote (`c↖#define N 16↗`) gets the newline the grammar ends a directive with, since the Quilt scanner trims it before the closing bracket.
+
+`LiftTo<C>` (generated, like every lift): numbers are one `number_literal`, booleans `true`/`false` (keywords in C23; `<stdbool.h>` before), strings a `string_literal` and lists a braced `initializer_list`. Strings are escaped by `lift::c_dquote_escape`, which differs from C++'s in one place: C forbids a universal character name below U+00A0, so a non-ASCII control character is written as its UTF-8 bytes in octal (`\302\205`), never `\u0085`. See `examples/c_table.rs.quilt`, which generates an enum, a lookup table and two switch functions from a Rust table.
+
+### As a host (string-based meta)
+
+A fragment is a `const char *`. A quote with nothing spliced into it is a string literal — no allocation, no runtime — and one with splices is a call over a compound-literal array of its pieces:
+
+```c
+const char *decl(const char *ty, const char *name) {
+    return c↖↙ty↘ ↙name↘;↗;
+}
+/* expands to */
+    return quilt_cat((const char *const[]){(ty), " ", (name), ";"}, 4);
+```
+
+Every element of that array must convert to `const char *`, so splicing an `int` is a compile error rather than the pointer arithmetic `"lit" + n` would be. A literal is broken after each newline into adjacent literals on their own source lines, which C concatenates, so a multi-line fragment reads as one in the expanded file; the host's indentation lands between the literals, where it is harmless, and the fragment's own is inside them.
+
+C has no expression for concatenating strings, so the expanded file opens with a prelude of `static inline` helpers (`CMetaLanguage::prelude`, `langs::c::meta::PRELUDE`) and is otherwise plain C11. Fragments are heap strings that are never freed — a metaprogram runs once and exits.
+
+| Glyph | Spelling | |
+|---|---|---|
+| `↑(x)` | `quilt_lift(x)` | a `_Generic` over integers, floating types, `bool` and strings, each spelled as the C literal for its value: `42`, `18446744073709551615u`, `0.1`, `3.0`, `true`, `"a\"b"`. C's literals are also C++'s, so this lifts into a `cpp↖…↗` quote too. Before C23 `true` is the *int* `1`, so `↑(true)` is `1`; a `bool` variable lifts as `true` |
+| `←(items, n)` | `quilt_join(items, n)` | `n` fragments from an array, one per line — the author passes the count, since a C array does not know its length |
+| `⟨T⟩` | `const char *` | |
+| `⟨N⟩(s)` | `(const char *)(s)` | the identity on strings |
+| `↓` | — | refused: no runtime to evaluate a fragment against |
+
+See `examples/c_host.c.quilt`, which generates typed vectors — the generics C does not have — for a list of element types.
+
+---
+
 ## C++ (`cpp`, `cxx`, `cc`, `hpp`) — target *and* host
 
 **Files:** `langs/cpp/lang.rs`, `langs/cpp/meta.rs`, `langs/cpp/ops.rs`, `langs/cpp/mod.rs`
 
-C++, parsed with the upstream [`tree-sitter-cpp`](https://github.com/tree-sitter/tree-sitter-cpp) grammar, vendored unpatched and pinned in the root `Cargo.toml` — it needs no fork. (An annotation is `[a-z0-9]*`, so `c++↖…↗` is not a spelling; the four keys are.) Its highlight query begins `; inherits: c`, so `bin/sync-grammars` vendors tree-sitter-c's query in front of it as one file.
+C++, parsed with [`tree-sitter-cpp`](https://github.com/tree-sitter/tree-sitter-cpp), vendored from the `QuiltLang/tree-sitter-cpp` fork, which carries no patch — the fork keeps the pin safe from upstream history rewrites and gives a future hole patch somewhere to go. (An annotation is `[a-z0-9]*`, so `c++↖…↗` is not a spelling; the four keys are.) Its highlight query begins `; inherits: c`, so `bin/sync-grammars` vendors tree-sitter-c's query in front of it as one file. Everything below except the bare-expression wrappers and the host's spelling is shared with [C](#c-c-h--target-and-host), in `langs/clike/`.
 
 ### As a target
 
@@ -685,6 +726,7 @@ Not every module under `langs/` is a language.
 - **`omni.rs`** — the `Omni` registry, generated by `define_omni!` from one table of languages and hosts. See [Multi and Omni](multi-omni.md#omni).
 - **`arity.rs`** — *generated*, not hand-written: each grammar's variadic-container table (`RUST`, `PYTHON`, …) and its comma-separated subset (`RUST_COMMA_SEPARATED`, …), derived from the vendored `grammar.json` by `bin/gen-arity` (issue #202) and read by every provider's `arity` / `separator`. `bin/check-arity` fails on drift.
 - **`hold.rs`** — `HoldMetaLanguage<H: Holds>`, the identity meta both text and HTML are dialects of: a quote expands to itself, and every operator glyph is refused with the name of a real host to use instead. Ungated, since either language may be enabled without the other.
+- **`clike/`** — what C and C++ share: `CLikeLanguage<P>`, the statement-hole parse over either provider (`lang.rs`), and the string-host machinery (`strhost.rs`) — segments, materialized indentation, flattening — behind a `Spelling` trait that each host implements for its own string expression.
 - **`shell/`** — what bash and zsh share: `ShellMetaLanguage<D>` and its `ops.rs` (the string-based host), and `is_expr_tag` in `mod.rs`.
 - **`chain/`** — the builder-call fold shared by the Rust, Python and TypeScript metas: the code that turns a term's `cmds` into `.w(…)`, `.n()`, `.c(…)` calls. The per-language fragments (`.c(&x)` against `.c(x)`, `&[..]` against `[..]`) are a table in `chain/gen.rs`, **generated** by `bin/gen-chain` from `mk_chain.rs.quilt`, which parses samples with each language's own grammar (issue #204); `bin/check-chain` fails on drift. Rust's imperative variadic block and `bootstrap::strlift` are deliberately not built on it.
 - **`bootstrap/`** — above.
@@ -698,10 +740,11 @@ Each language is gated behind a Cargo feature with the same name (`quilt/Cargo.t
 ```toml
 [features]
 default = ["python", "rust", "text", "bootstrap", "wgsl", "html", "zsh", "bash",
-           "typescript", "nix", "lean", "sql", "cpp", "serve"]
+           "typescript", "nix", "lean", "sql", "c", "cpp", "serve"]
 parse = ["dep:tree-sitter", "dep:tree-sitter-language"]
 bash  = ["parse"]
-cpp   = ["parse"]   # ~26MB of vendored parser.c (upstream tree-sitter-cpp)
+c     = ["parse"]   # ~4MB of vendored parser.c
+cpp   = ["parse"]   # ~26MB of vendored parser.c
 html  = ["parse"]
 lean  = ["parse"]   # ~44MB of vendored parser.c — the first to turn off (issue #134)
 nix   = ["parse"]

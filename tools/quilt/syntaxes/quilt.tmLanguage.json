@@ -28,6 +28,7 @@
 				{ "include": "#quote-html" },
 				{ "include": "#quote-shell" },
 				{ "include": "#quote-sql" },
+				{ "include": "#quote-c" },
 				{ "include": "#quote-cpp" },
 				{ "include": "#quote-annotated" },
 				{ "include": "#quote-plain" }
@@ -131,6 +132,26 @@
 				{ "include": "#comments" },
 				{ "include": "#keywords" },
 				{ "include": "source.sql" }
+			]
+		},
+		"quote-c": {
+			"name": "meta.quote.c.quilt",
+			"begin": "\\b(c|h)(↖)",
+			"end": "↗",
+			"beginCaptures": {
+				"1": { "name": "entity.name.tag.language.quilt" },
+				"2": { "name": "keyword.special.quilt punctuation.section.quote.begin.quilt" }
+			},
+			"endCaptures": {
+				"0": { "name": "keyword.special.quilt punctuation.section.quote.end.quilt" }
+			},
+			"contentName": "meta.embedded.block.c",
+			"patterns": [
+				{ "include": "#quotes" },
+				{ "include": "#unquote" },
+				{ "include": "#comments" },
+				{ "include": "#keywords" },
+				{ "include": "source.c" }
 			]
 		},
 		"quote-cpp": {

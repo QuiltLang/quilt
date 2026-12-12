@@ -941,7 +941,7 @@ fn lift_value(marker: &str, value: &str) -> Result<Arc<QTerm>> {
     use miette::miette;
     use quilt::lift::{
         Bash, Cpp, Html, InQuotes, Lean, Nix, Python, QLiftTo as _, Raw, Rust, Sql, Text,
-        TypeScript, Wgsl, Zsh,
+        TypeScript, Wgsl, Zsh, C,
     };
 
     let unknown = || miette!("{marker}: no lift probe for value {value:?}");
@@ -1046,8 +1046,20 @@ fn lift_value(marker: &str, value: &str) -> Result<Arc<QTerm>> {
             "str:tricky" => TRICKY.qlift_to::<TypeScript>(),
             _ => return Err(unknown()),
         },
-        // The sign is part of C++'s `number_literal` token, so every number,
-        // negative or not, is one leaf.
+        // The sign is part of C's and C++'s `number_literal` token, so every
+        // number, negative or not, is one leaf.
+        "C" => match value {
+            "u32:3" => 3u32.qlift_to::<C>(),
+            "i32:-7" => (-7i32).qlift_to::<C>(),
+            "f32:1.5" => 1.5f32.qlift_to::<C>(),
+            "f32:-1.5" => (-1.5f32).qlift_to::<C>(),
+            "bool:true" => true.qlift_to::<C>(),
+            "bool:false" => false.qlift_to::<C>(),
+            "str:plain" => "hi".qlift_to::<C>(),
+            "str:tricky" => TRICKY.qlift_to::<C>(),
+            "str:control" => "a\u{1}b??=c".qlift_to::<C>(),
+            _ => return Err(unknown()),
+        },
         "Cpp" => match value {
             "u32:3" => 3u32.qlift_to::<Cpp>(),
             "i32:-7" => (-7i32).qlift_to::<Cpp>(),
@@ -1884,6 +1896,7 @@ fn highlights_query(name: &str) -> Option<&'static str> {
     use quilt::grammars;
     Some(match name {
         "bash" => grammars::bash::HIGHLIGHTS_QUERY,
+        "c" => grammars::c::HIGHLIGHTS_QUERY,
         "cpp" => grammars::cpp::HIGHLIGHTS_QUERY,
         "html" => grammars::html::HIGHLIGHTS_QUERY,
         "lean" => grammars::lean::HIGHLIGHTS_QUERY,

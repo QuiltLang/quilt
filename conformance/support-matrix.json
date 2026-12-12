@@ -196,6 +196,193 @@
       ]
     },
     {
+      "name": "c",
+      "display": "C",
+      "aliases": [
+        "h"
+      ],
+      "feature": "c",
+      "blurb": "A quotable target and a string-based host. Generate tables, typed containers and whole headers at build time; as a host, a `.c.quilt` metaprogram expands to plain C11 that builds the output from string literals with a few helpers `quilt expand` puts at the top of the file.",
+      "meta_kind": "string",
+      "lang_src": "quilt/src/langs/c/lang.rs",
+      "meta_src": "quilt/src/langs/c/meta.rs",
+      "cells": [
+        {
+          "axis": "quotable",
+          "status": "supported",
+          "verified_by": "quotable/c",
+          "detail": [
+            "expression → Tuple binary_expression ⟨·, \" \", ·, \" \", ·⟩",
+            "call → Tuple call_expression ⟨·, ·⟩",
+            "statement → Tuple return_statement ⟨·, \" \", ·, ·⟩",
+            "function → Tuple function_definition ⟨·, \" \", ·, \" \", ·⟩",
+            "struct → Tuple translation_unit ⟨·, ·⟩",
+            "preprocessor → Tuple preproc_def ⟨·, \" \", ·, \" \", ·, ⏎⟩",
+            "parameter → Tuple parameter_declaration ⟨·, \" \", ·, \" \", ·⟩"
+          ]
+        },
+        {
+          "axis": "hole-positions",
+          "status": "supported",
+          "note": "`__QUILT_HOLE__` is a valid C identifier, so it parses unpatched in expression, type, declarator and name position. A hole alone on its line stands for a whole statement (in a function body) or definition (in a file or struct body): the parse gives it the `;` an identifier needs to be one and takes it back out of the tree (shared with C++, `langs::clike`)",
+          "verified_by": "hole-positions/c",
+          "detail": [
+            "expression_position: expr",
+            "type_position: expr",
+            "statement_position: stmt",
+            "member_position: item",
+            "file_position: item",
+            "multi_line_expression: expr"
+          ]
+        },
+        {
+          "axis": "variadic-containers",
+          "status": "supported",
+          "verified_by": "variadic-containers/c",
+          "detail": [
+            "translation_unit",
+            "compound_statement",
+            "field_declaration_list",
+            "argument_list",
+            "initializer_list",
+            "parameter_list"
+          ]
+        },
+        {
+          "axis": "kind-classification",
+          "status": "supported",
+          "verified_by": "kind-classification/c",
+          "detail": [
+            "binary_expression = Expr",
+            "call_expression = Expr",
+            "declaration = Stmt",
+            "function_definition = Item",
+            "preproc_include = Item",
+            "return_statement = Stmt",
+            "struct_specifier = Item",
+            "type_definition = Item"
+          ]
+        },
+        {
+          "axis": "lift-into",
+          "status": "supported",
+          "note": "numbers are one signed `number_literal` (a `u` suffix above `i64::MAX`; no `i128`/`u128` impls), booleans `true`/`false` (keywords in C23, `<stdbool.h>` before), strings a `string_literal` escaped with octal rather than greedy `\\x` escapes — UTF-8 bytes for a non-ASCII control character, which C cannot name with `\\u` — and lists a braced `initializer_list`, for an initializer",
+          "verified_by": "lift-into/c",
+          "detail": [
+            "u32:3 → 3",
+            "i32:-7 → -7",
+            "f32:1.5 → 1.5",
+            "f32:-1.5 → -1.5",
+            "bool:true → true",
+            "bool:false → false",
+            "str:plain → \"hi\"",
+            "str:tricky → \"a\\\"b\\\\c${d}\"",
+            "str:control → \"a\\001b?\\?=c\""
+          ]
+        },
+        {
+          "axis": "highlights",
+          "status": "supported",
+          "verified_by": "highlights/c",
+          "detail": [
+            "quilt::grammars::c::HIGHLIGHTS_QUERY"
+          ]
+        },
+        {
+          "axis": "host",
+          "status": "supported",
+          "verified_by": "host/c",
+          "detail": [
+            "meta_kind = string"
+          ]
+        },
+        {
+          "axis": "lift-from",
+          "status": "supported",
+          "note": "`↑(x)` is `quilt_lift(x)`, a `_Generic` in the prelude that spells integers, floating values, `bool`s and strings as C literals — which are C++'s too, so it also lifts into a C++ quote",
+          "verified_by": "lift-from/c",
+          "detail": [
+            "c → quilt_lift",
+            "h → quilt_lift",
+            "cpp → quilt_lift",
+            "cxx → quilt_lift",
+            "cc → quilt_lift",
+            "hpp → quilt_lift"
+          ]
+        },
+        {
+          "axis": "reduce",
+          "status": "unsupported",
+          "note": "no reduce backend: the string-based meta has no `QTerm` runtime to evaluate a fragment against — compute the value in ordinary C and splice it with `↙…↘`",
+          "verified_by": "reduce/c"
+        },
+        {
+          "axis": "machine",
+          "status": "unsupported",
+          "note": "no machine: C has no interpreter to keep alive, and a replay machine would recompile the whole history per feed",
+          "verified_by": "machine/c"
+        },
+        {
+          "axis": "emit",
+          "status": "supported",
+          "note": "the functional reading of emit: `←(items, n)` is `quilt_join`, joining `n` fragments from an array (a C array does not know its length) into the surrounding container, one per line. Joined fragments keep their own indentation, not the container's",
+          "verified_by": "emit/c",
+          "detail": [
+            "← → quilt_join",
+            "type_str → const char *",
+            "name_str → (const char *)"
+          ]
+        },
+        {
+          "axis": "pattern-match",
+          "status": "unsupported",
+          "note": "no `pattern_tag`/`pattern_var` implementation; C fragments can still be destructured by a Rust host",
+          "verified_by": "pattern-match/c"
+        },
+        {
+          "axis": "runnable",
+          "status": "unsupported",
+          "note": "C is compiled, not interpreted, so there is no shebang runner: compile the expanded file and run the binary",
+          "verified_by": "runnable/c"
+        },
+        {
+          "axis": "runtime-binding",
+          "status": "unsupported",
+          "note": "string-based meta: generated code is a `const char *`, and the few helpers an expanded file calls (`quilt_cat`, `quilt_join`, `quilt_lift`) are written into it by `quilt expand` — there is no library to bind",
+          "verified_by": "runtime-binding/c"
+        },
+        {
+          "axis": "glyph-collisions",
+          "status": "supported",
+          "verified_by": "glyph-collisions/c",
+          "detail": [
+            "no Quilt glyph is c syntax (declared, not probed)"
+          ]
+        },
+        {
+          "axis": "chain-member",
+          "status": "supported",
+          "verified_by": "chain-member/c",
+          "detail": [
+            "bare `↖…↗` in a chain resolves to c"
+          ]
+        },
+        {
+          "axis": "header-comment",
+          "status": "supported",
+          "verified_by": "header-comment/c",
+          "detail": [
+            "//"
+          ]
+        },
+        {
+          "axis": "lsp",
+          "status": "supported",
+          "note": "a host and target adapter proxying to clangd (`QUILT_LSP_CLANGD` to override), with in-process highlighting from the vendored C query; downstream diagnostics are off, since a quoted fragment is rarely a whole translation unit"
+        }
+      ]
+    },
+    {
       "name": "cpp",
       "display": "C++",
       "aliases": [
@@ -1208,7 +1395,9 @@
             "cpp → qlift_to::<Cpp>()",
             "cxx → qlift_to::<Cpp>()",
             "cc → qlift_to::<Cpp>()",
-            "hpp → qlift_to::<Cpp>()"
+            "hpp → qlift_to::<Cpp>()",
+            "c → qlift_to::<C>()",
+            "h → qlift_to::<C>()"
           ]
         },
         {

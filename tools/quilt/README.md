@@ -9,9 +9,9 @@ Editor support for Quilt (`.quilt`) files:
   and language support proxied to downstream servers — Rust via
   `rust-analyzer` and Python via `pyright` for the ground language of
   `.rs.quilt` / `.py.quilt` files (hover, go-to-definition, completion,
-  diagnostics), Lean via `lean --server` as ground or quoted fragments, and
-  WGSL via `wgsl-analyzer` for `wgsl↖…↗` quotes. HTML and shell quotes are
-  highlighted in-process.
+  diagnostics), Lean via `lean --server` and C and C++ via `clangd` as ground
+  or quoted fragments, and WGSL via `wgsl-analyzer` for `wgsl↖…↗` quotes.
+  HTML, shell, Nix, SQL, C and C++ quotes are highlighted in-process.
 
 ## Setup
 
@@ -33,8 +33,10 @@ cargo install --git https://github.com/QuiltLang/quilt quilt-lsp
 
 (or point `quilt-lsp.serverPath` at the binary). Each downstream server must be
 on your PATH for its language: `rust-analyzer` (`rustup component add
-rust-analyzer`), `pyright-langserver` (`npm i -g pyright`), `lean`, and
-`wgsl-analyzer`.
+rust-analyzer`), `pyright-langserver` (`npm i -g pyright`), `lean`,
+`wgsl-analyzer`, and `clangd` (for C and C++; it reads its flags from the
+nearest `compile_commands.json` or `compile_flags.txt`, and falls back to
+defaults without one).
 
 ### Developing the extension
 
@@ -53,13 +55,15 @@ installs `quilt-lsp`, runs `npm install` here, and symlinks this directory into
   (sets `QUILT_LSP_WGSL_SERVER`).
 - `quilt-lsp.leanServerPath` — override the Lean server command; inside a Lake
   package `lake serve` is usually better (sets `QUILT_LSP_LEAN_SERVER`).
+- `quilt-lsp.clangdPath` — override the clangd command for C and C++
+  (sets `QUILT_LSP_CLANGD`).
 - `quilt-lsp.trace.server` — `off` | `messages` | `verbose`.
 
 ## How it works
 
 A `.quilt` file is one ground-language program with other-language fragments in
 `↖…↗`/`↙…↘`. The server projects the ground language into a virtual document,
-opens it to that language's server (`rust-analyzer`, `pyright`, `lean`) under
+opens it to that language's server (`rust-analyzer`, `pyright`, `lean`, `clangd`) under
 the de-quilted URI, gives each other-language fragment its own virtual
 document, and maps positions back and forth. See
 [the LSP docs](https://github.com/QuiltLang/quilt/blob/main/docs/wiki/lsp.md)

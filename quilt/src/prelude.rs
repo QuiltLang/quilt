@@ -4,7 +4,7 @@ pub use crate::langs::bootstrap::meta::{bs_lift, bs_name, bs_reduce, BsLift};
 pub use crate::langs::rust::ops::{name, qlift, reduce, QLift};
 pub use crate::lift::{
     Bash, Cpp, Html, InQuotes, Lean, LiftTo, MySql, Nix, Python, QLiftTo, Rust, Sql, Text,
-    TypeScript, Wgsl, Zsh,
+    TypeScript, Wgsl, Zsh, C,
 };
 // What `lang⟨M⟩` expands to, and the trait whose methods `m.↓(t)` and
 // `m.⟨T⟩(t)` name (#273) — a glyph is not usable if its spelling needs an

@@ -24,6 +24,7 @@ pub type BoxLang = Box<dyn Language<Post = Box<dyn LanguagePost>>>;
 /// with `langs/omni.rs` by `tests/conformance.rs::registry_matches_omni`.
 pub const LANGUAGES: &[&str] = &[
     "bash",
+    "c",
     "cpp",
     "html",
     "lean",
@@ -40,6 +41,7 @@ pub const LANGUAGES: &[&str] = &[
 /// Canonical names of every registered *host* (a language with a `MetaLanguage`).
 pub const HOSTS: &[&str] = &[
     "bash",
+    "c",
     "cpp",
     "html",
     "lean",
@@ -55,6 +57,7 @@ pub fn language(name: &str) -> Result<BoxLang> {
     use quilt::langs;
     Ok(match name {
         "bash" => bx(langs::bash::lang::DynBashLanguage::default()),
+        "c" => bx(langs::c::lang::DynCLanguage::default()),
         "cpp" => bx(langs::cpp::lang::DynCppLanguage::default()),
         "html" => bx(langs::html::lang::DynHtmlLanguage::default()),
         "lean" => bx(langs::lean::lang::DynLeanLanguage::default()),
@@ -81,6 +84,7 @@ pub fn grammar(name: &str) -> Option<tree_sitter::Language> {
     use quilt::grammars;
     Some(match name {
         "bash" => grammars::bash::LANGUAGE.into(),
+        "c" => grammars::c::LANGUAGE.into(),
         "cpp" => grammars::cpp::LANGUAGE.into(),
         "html" => grammars::html::LANGUAGE.into(),
         "lean" => grammars::lean::LANGUAGE.into(),
@@ -119,6 +123,7 @@ pub fn meta(name: &str) -> Option<Box<dyn MetaLanguage>> {
         "bash" => bx(langs::shell::meta::BashMetaLanguage::default()),
         "zsh" => bx(langs::shell::meta::ZshMetaLanguage::default()),
         "html" => bx(langs::html::meta::HtmlMetaLanguage::default()),
+        "c" => bx(langs::c::meta::CMetaLanguage),
         "cpp" => bx(langs::cpp::meta::CppMetaLanguage),
         "lean" => bx(langs::lean::meta::LeanMetaLanguage),
         "nix" => bx(langs::nix::meta::NixMetaLanguage),

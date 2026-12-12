@@ -71,6 +71,7 @@ pub struct CommentSyntax {
     feature = "lean",
     feature = "nix",
     feature = "sql",
+    feature = "c",
     feature = "cpp",
 ))]
 fn line_comment(lang: &str) -> &'static str {
@@ -177,6 +178,8 @@ pub fn is_known_lang(key: &str) -> bool {
             | "sql"
             | "mysql"
             | "mariadb"
+            | "c"
+            | "h"
             | "cpp"
             | "cxx"
             | "cc"
@@ -241,6 +244,8 @@ pub fn language_adapter(key: &str) -> Option<&'static dyn LanguageAdapter> {
         "nix" => Some(&NIX),
         #[cfg(feature = "sql")]
         "sql" | "mysql" | "mariadb" => Some(&SQL),
+        #[cfg(feature = "c")]
+        "c" | "h" => Some(&C),
         #[cfg(feature = "cpp")]
         "cpp" | "cxx" | "cc" | "hpp" => Some(&CPP),
         _ => None,
@@ -256,6 +261,8 @@ pub fn meta_adapter(key: &str) -> Option<&'static dyn MetaLanguageAdapter> {
         "py" | "python" => Some(&PYTHON),
         #[cfg(feature = "lean")]
         "lean" | "lean4" => Some(&LEAN),
+        #[cfg(feature = "c")]
+        "c" | "h" => Some(&C),
         #[cfg(feature = "cpp")]
         "cpp" | "cxx" | "cc" | "hpp" => Some(&CPP),
         _ => None,
@@ -271,7 +278,7 @@ pub fn meta_adapter(key: &str) -> Option<&'static dyn MetaLanguageAdapter> {
 /// their fragments are projected so the in-process tree-sitter highlighter
 /// ([`crate::tshl`]) can produce semantic tokens, but nothing is `didOpen`ed.
 ///
-/// Lean and C++ are listed *despite* being hosts, because `lean↖…↗` most often appears
+/// Lean, C and C++ are listed *despite* being hosts, because `lean↖…↗` most often appears
 /// inside a Rust or Python ground file, where it is a genuine embedded target.
 /// When Lean is itself the ground language the caller skips it here, so its
 /// quotes ride the merged ground projection like any other host's.
@@ -291,6 +298,8 @@ pub fn embedded_adapters() -> Vec<&'static dyn LanguageAdapter> {
         &NIX,
         #[cfg(feature = "sql")]
         &SQL,
+        #[cfg(feature = "c")]
+        &C,
         #[cfg(feature = "cpp")]
         &CPP,
     ];
@@ -904,25 +913,59 @@ impl MetaLanguageAdapter for LeanAdapter {
     }
 }
 
-/* ---------------------------------- C++ --------------------------------- */
+/* -------------------------------- C and C++ ------------------------------- */
+
+#[cfg(feature = "c")]
+static C: ClangdAdapter = ClangdAdapter {
+    lang: "c",
+    // What `quilt expand` puts in front of a C metaprogram is a page of
+    // helpers the projection never calls (every glyph is projected to the
+    // placeholder), so only what the placeholder needs: one name that is a
+    // `const char *` when written bare — closing a splice block — and the same
+    // `const char *` when called, as every C glyph is (`↑(n)`, `←(items, n)`,
+    // `⟨N⟩(s)`). A function-like macro does the second without hiding the
+    // object: a macro name not followed by `(` is not expanded, and its
+    // expansion is not re-expanded.
+    prologue: "#include <stdbool.h>\n\
+               #include <stddef.h>\n\
+               static const char *const __q__ = \"\";\n\
+               #define __q__(...) __q__\n",
+};
 
 #[cfg(feature = "cpp")]
-static CPP: CppAdapter = CppAdapter;
+static CPP: ClangdAdapter = ClangdAdapter {
+    lang: "cpp",
+    // The `<string>` include `quilt expand` injects for this host (every
+    // fragment is a `std::string`), and the one name every placeholder
+    // resolves to: an object that can be called with anything and converts to
+    // a `std::string`, so `↑(n)`, `←(items)` and a reabsorbed quote all have
+    // the type the ground line consuming them expects.
+    prologue: "#include <string>\n\
+               inline struct { template <class... A> std::string operator()(A&&...) const { return {}; } \
+               operator std::string() const { return {}; } } __q__;\n",
+};
 
-/// The C++ adapter — a host (`langs::cpp::meta`, string-based like Lean's)
-/// and a target, so it implements both traits. It proxies to clangd, which
-/// analyzes a file standalone with fallback flags when there is no
-/// `compile_commands.json`.
-#[cfg(feature = "cpp")]
-pub struct CppAdapter;
+/// The C and C++ adapter — each language is a host (`langs::c::meta`,
+/// `langs::cpp::meta`, string-based like Lean's) and a target, so it
+/// implements both traits. Both proxy to clangd, which analyzes a file
+/// standalone with fallback flags when there is no `compile_commands.json`,
+/// and differ only in the language and in what the ground projection declares.
+#[cfg(any(feature = "c", feature = "cpp"))]
+pub struct ClangdAdapter {
+    /// `"c"` or `"cpp"`: quilt's name, the LSP language id and the extension
+    /// of the virtual document (from which clangd infers the language).
+    lang: &'static str,
+    /// [`MetaLanguageAdapter::ground_prologue`].
+    prologue: &'static str,
+}
 
-#[cfg(feature = "cpp")]
-impl LanguageAdapter for CppAdapter {
+#[cfg(any(feature = "c", feature = "cpp"))]
+impl LanguageAdapter for ClangdAdapter {
     fn language_id(&self) -> &'static str {
-        "cpp"
+        self.lang
     }
     fn virtual_extension(&self) -> &'static str {
-        "cpp"
+        self.lang
     }
     fn server_command(&self) -> Option<(String, Vec<String>)> {
         // Overridable via `QUILT_LSP_CLANGD` (whitespace-separated, e.g. a
@@ -939,11 +982,11 @@ impl LanguageAdapter for CppAdapter {
     }
     fn splice_placeholder(&self) -> &'static str {
         // An identifier, so it parses wherever the hole does — which is the
-        // same reason quilt's own C++ hole is an identifier.
+        // same reason quilt's own C and C++ hole is an identifier.
         "__q__"
     }
     fn wrap_fragment(&self, _n: usize) -> (String, String) {
-        // A C++ quote is an expression, a statement or a definition, and no
+        // A C/C++ quote is an expression, a statement or a definition, and no
         // one wrapper holds all three (a function body rejects a definition, a
         // file rejects a bare expression), so — as for Lean — fragments are
         // only kept apart, not placed in a context they might not fit.
@@ -951,7 +994,7 @@ impl LanguageAdapter for CppAdapter {
     }
     fn comment_syntax(&self) -> CommentSyntax {
         CommentSyntax {
-            line: line_comment("cpp"),
+            line: line_comment(self.lang),
             block_open: "/*",
             block_close: "*/",
         }
@@ -966,30 +1009,24 @@ impl LanguageAdapter for CppAdapter {
     }
 }
 
-#[cfg(feature = "cpp")]
-impl MetaLanguageAdapter for CppAdapter {
+#[cfg(any(feature = "c", feature = "cpp"))]
+impl MetaLanguageAdapter for ClangdAdapter {
     fn glyph_placeholder(&self) -> &'static str {
-        // The same `__q__` the prologue declares. C++ spells every glyph as a
-        // call — `↑(n)`, `←(items)`, `⟨N⟩(s)` — so the placeholder is called.
+        // The same `__q__` the prologue declares. Both hosts spell every glyph
+        // as a call — `↑(n)`, `←(items)`, `⟨N⟩(s)` — so the placeholder is
+        // called.
         "__q__"
     }
     fn ground_prologue(&self) -> &'static str {
-        // The `<string>` include `quilt expand` injects for this host (every
-        // fragment is a `std::string`), and the one name every placeholder
-        // resolves to: an object that can be called with anything and
-        // converts to a `std::string`, so `↑(n)`, `←(items)` and a reabsorbed
-        // quote all have the type the ground line consuming them expects.
-        "#include <string>\n\
-         inline struct { template <class... A> std::string operator()(A&&...) const { return {}; } \
-         operator std::string() const { return {}; } } __q__;\n"
+        self.prologue
     }
     fn splice_block(&self) -> SpliceBlock {
         // A parenthesized comma expression ending in the placeholder: `(__q__)`
         // for a quote with no ground splices, `(a, b, __q__)` when stage-0
         // `↙…↘` splices are reabsorbed (so clangd resolves the names they
-        // reference). C++ has no trailing comma in a call, which is why the
-        // list ends in `__q__` rather than in the last terminator — and the
-        // value of the whole is `__q__`, which converts to a `std::string`.
+        // reference). Neither language allows a trailing comma there, which is
+        // why the list ends in `__q__` rather than in the last terminator — and
+        // the value of the whole is `__q__`, the host's string.
         SpliceBlock {
             open: "(",
             terminator: ", ",
@@ -1017,7 +1054,7 @@ impl MetaLanguageAdapter for CppAdapter {
 }
 
 /// Whether `dir` holds a clangd compilation database.
-#[cfg(feature = "cpp")]
+#[cfg(any(feature = "c", feature = "cpp"))]
 fn has_compile_db(dir: &Path) -> bool {
     dir.join("compile_commands.json").exists() || dir.join("compile_flags.txt").exists()
 }
@@ -1057,6 +1094,8 @@ mod tests {
             ("nix", "nix"),
             ("sql", "sql"),
             ("mysql", "sql"),
+            ("c", "c"),
+            ("h", "c"),
             ("cpp", "cpp"),
             ("cxx", "cpp"),
         ] {
@@ -1129,6 +1168,23 @@ mod tests {
             .unwrap()
             .ground_prologue()
             .contains("__q__;"));
+    }
+
+    #[test]
+    #[cfg(feature = "c")]
+    fn c_is_a_target_and_a_host() {
+        for key in ["c", "h"] {
+            assert_eq!(language_adapter(key).unwrap().language_id(), "c");
+            assert!(meta_adapter(key).is_some());
+        }
+        assert!(embedded_adapters().iter().any(|a| a.language_id() == "c"));
+        assert_eq!(lang_chain(&url("file:///x/gen.c.quilt")), ["c"]);
+        assert_eq!(lang_chain(&url("file:///x/gen.c.rs.quilt")), ["rs", "c"]);
+        // The placeholder is both an object (closing a splice block) and a
+        // call (a glyph), so the prologue declares both.
+        let prologue = meta_adapter("c").unwrap().ground_prologue();
+        assert!(prologue.contains("static const char *const __q__"));
+        assert!(prologue.contains("#define __q__(...) __q__"));
     }
 
     /// Lean is also a *host*: a `.lean.quilt` file resolves a

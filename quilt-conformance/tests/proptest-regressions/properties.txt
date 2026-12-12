@@ -17,3 +17,4 @@ cc a59fcf479ced4240cbb3ea0f6fbbaab67815c263007c4cf49cda1d866c1988b4 # shrinks to
 # with it — and `coparse` used to print it back unparseable (issue #256). It is
 # the minimal case for `Node::write_seq`'s first rule.
 cc 4b177d3e4806e9cecc5575e2e85ba657f072bf864aa7349cc4fba507fa8346f6 # shrinks to nodes = [Unquote { anno: "", nodes: [Unquote { anno: "", nodes: [PlainLineComment("// "), Content("↗")], span: 0..0 }], span: 0..0 }]
+cc b7e0d9e782991d7227ffbf56e50ff4c616364f1409be84b2a4801f5fffa23f5a # shrinks to p = Program { host: 12, target: 131, fragment: 215, lifted: false }

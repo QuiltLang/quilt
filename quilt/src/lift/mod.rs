@@ -57,6 +57,9 @@ pub struct Lean;
 /// Marker: the TypeScript object language.
 pub struct TypeScript;
 
+/// Marker: the C object language.
+pub struct C;
+
 /// Marker: the C++ object language.
 pub struct Cpp;
 
@@ -174,9 +177,8 @@ pub fn ts_dquote_escape(s: &str) -> String {
 }
 
 /**************************************************************/
-// C++. A string lifts to a double-quoted `string_literal`; a number to a
-// `number_literal`, under a `unary_expression` when negative (the literal is
-// unsigned in the grammar, as in TypeScript and Lean).
+// C and C++. A string lifts to a double-quoted `string_literal`; a number to
+// one `number_literal` (whose token, in both grammars, includes the sign).
 
 /// Escape a string for inclusion in a C++ double-quoted (narrow) string
 /// literal: `"` and `\` backslash-escaped, `\n` `\r` `\t` spelled short, every
@@ -207,11 +209,42 @@ pub fn cpp_dquote_escape(s: &str) -> String {
     out
 }
 
-/// The decimal text of an unsigned magnitude, as a C++ literal of an integer
-/// type it fits: a `u` suffix above `i64::MAX`, where an unsuffixed decimal
-/// literal has no signed type to be.
+/// Escape a string for inclusion in a C double-quoted string literal. The
+/// same as [`cpp_dquote_escape`] but for a non-ASCII control character, which
+/// C cannot spell as `\uXXXX` — a universal character name below U+00A0 is
+/// a constraint violation in C, though not in C++ — so it is written as its
+/// UTF-8 bytes, each a three-digit octal escape.
 #[must_use]
-pub fn cpp_uint_text(n: u64) -> String {
+pub fn c_dquote_escape(s: &str) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '"' | '\\' => {
+                out.push('\\');
+                out.push(c);
+            }
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '?' if out.ends_with('?') => out.push_str("\\?"),
+            c if c.is_control() => {
+                let mut buf = [0u8; 4];
+                for b in c.encode_utf8(&mut buf).bytes() {
+                    write!(out, "\\{b:03o}").unwrap();
+                }
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// The decimal text of an unsigned magnitude, as a C or C++ literal of an
+/// integer type it fits: a `u` suffix above `i64::MAX`, where an unsuffixed
+/// decimal literal has no signed type to be.
+#[must_use]
+pub fn c_uint_text(n: u64) -> String {
     if n > i64::MAX.unsigned_abs() {
         format!("{n}u")
     } else {
