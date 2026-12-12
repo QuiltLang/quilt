@@ -1,0 +1,8 @@
+---
+source: quilt/tests/ui.rs
+expression: rendered
+input_file: quilt/tests/ui/c_lift_into_python.c.quilt
+---
+  × c can't lift into "py": `quilt_lift` spells only C literals (valid in C++
+  │ too) — the string-based meta has no `QTerm` runtime to build a py literal
+  │ with

@@ -19,6 +19,7 @@ publish = false
 quilt = {workspace = true, features = [
   "parse",
   "bash",
+  "c",
   "cpp",
   "html",
   "lean",

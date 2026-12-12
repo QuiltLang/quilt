@@ -19,6 +19,7 @@ function activate(context) {
     pythonServerPath: "QUILT_LSP_PYTHON_SERVER",
     wgslServerPath: "QUILT_LSP_WGSL_SERVER",
     leanServerPath: "QUILT_LSP_LEAN_SERVER",
+    clangdPath: "QUILT_LSP_CLANGD",
   };
   for (const [setting, envVar] of Object.entries(overrides)) {
     const val = config.get(setting);

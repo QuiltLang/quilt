@@ -3,35 +3,29 @@
 //! C++ is both a quotable *target* (`cpp↖ … ↗` inside Rust, Python, …) and a
 //! *host* that drives generation itself (see [`super::meta`]). This module is
 //! the `Language` half — parsing C++ fragments into a `QTerm` — built on the
-//! shared tree-sitter helper over the vendored upstream `tree-sitter-cpp`.
+//! shared tree-sitter helper over the vendored `tree-sitter-cpp` (the
+//! `QuiltLang` fork, unpatched).
 //!
 //! The hole needs no grammar patch: `__QUILT_HOLE__` is a valid C++
 //! identifier, so it parses in expression, type, declarator and name position,
 //! and `treesitter.rs` recognises it by byte range whatever node kind it lands
-//! in. Two shapes need help on top of the plain parse, which [`CppLanguage`]
-//! gives them:
+//! in. Two shapes need help on top of the plain parse:
 //!
 //! 1. **A hole standing for a whole statement or definition** — alone on its
-//!    line, in a function body, a namespace or a class. An identifier alone
-//!    is not a statement until it has a `;`, so each such hole gets one, and
-//!    the `;` is taken back out of the tree afterwards
-//!    ([`strip_line_hole_semis`]) so the spliced statement brings its own.
-//!    This is tried *before* the plain parse, because without the `;` the
-//!    plain parse can succeed by misreading the hole (as the type of the
-//!    declaration on the next line), and is kept only if it gives back
-//!    exactly the author's text.
+//!    line, in a function body, a namespace or a class. That retry is shared
+//!    with C: see [`crate::langs::clike::lang`].
 //! 2. **A bare expression** — `cpp↖a + ↙b↘↗`. The grammar's root holds
 //!    declarations and statements, and an expression is only a statement with
 //!    its `;`, so on its own it is a parse error. It is retried as the argument
 //!    of a call, `q(…);` ([`CppProvider::fragment_wrappers`]), alongside the
 //!    other piece that only exists inside a construct: a parameter.
-//!
+
 use crate::{
-    lang::{Arity, Comments, FlatNode, InnerKind, Language, LanguagePost},
-    prelude::*,
+    lang::{Arity, InnerKind},
+    langs::clike::lang::{CLikeLanguage, DynCLikeLanguage, ITEM_PARENTS},
     qterm::{QTerm, QTermTag},
-    term::{CmdOrHole, Term},
-    treesitter::{FragmentWrapper, TSLanguage, TSLanguagePost, TSProvider},
+    term::Term,
+    treesitter::{FragmentWrapper, TSProvider},
 };
 use miette::Result;
 use tree_sitter::Parser;
@@ -178,9 +172,7 @@ impl TSProvider for CppProvider {
     fn hole_kind(&self, node: tree_sitter::Node) -> InnerKind {
         match node.parent().map(|p| p.kind()) {
             Some("compound_statement") => InnerKind::Stmt,
-            Some("translation_unit" | "declaration_list" | "field_declaration_list") => {
-                InnerKind::Item
-            }
+            Some(p) if ITEM_PARENTS.contains(&p) => InnerKind::Item,
             _ => InnerKind::Expr,
         }
     }
@@ -247,295 +239,9 @@ impl TSProvider for CppProvider {
 
 /**************************************************************/
 
-/// Ordinals (into the fragment's hole sequence) of holes that sit **alone on
-/// their own line**, the shape a hole standing for a whole statement or
-/// definition takes:
-///
-/// ```text
-/// void main() {
-///   ↙setup↘
-///   run();
-/// }
-/// ```
-fn line_hole_ordinals(code: &[FlatNode]) -> Vec<usize> {
-    let blank = |n: &FlatNode| match n {
-        FlatNode::Str(s) => s.trim().is_empty(),
-        _ => false,
-    };
-    let mut out = Vec::new();
-    let mut ordinal = 0usize;
-    for (i, node) in code.iter().enumerate() {
-        if !node.is_hole() {
-            continue;
-        }
-        let alone_before = code[..i]
-            .iter()
-            .rev()
-            .take_while(|n| !matches!(n, FlatNode::NewLine))
-            .all(blank);
-        let alone_after = code[i + 1..]
-            .iter()
-            .take_while(|n| !matches!(n, FlatNode::NewLine))
-            .all(blank);
-        if alone_before && alone_after {
-            out.push(ordinal);
-        }
-        ordinal += 1;
-    }
-    out
-}
-
-/// Rebuild `code` with a `;` after each hole whose ordinal is in `targets`,
-/// which turns the identifier into a statement (or, in a class body, a
-/// member).
-fn add_line_hole_semis<'a>(code: &[FlatNode<'a>], targets: &[usize]) -> Vec<FlatNode<'a>> {
-    let mut out = Vec::with_capacity(code.len() + targets.len());
-    let mut ordinal = 0usize;
-    for node in code {
-        out.push(node.clone());
-        if node.is_hole() {
-            if targets.contains(&ordinal) {
-                out.push(FlatNode::Str(";"));
-            }
-            ordinal += 1;
-        }
-    }
-    out
-}
-
-/// Undo [`add_line_hole_semis`] in the parsed tree. The `;` is an anonymous
-/// `";"` token, and it lands in one of two places, depending on what the
-/// grammar made of `__QUILT_HOLE__;`:
-///
-/// * a node of its own — an `expression_statement`, or in a class body a
-///   `field_declaration` — holding just the hole and the `;`. That node is
-///   replaced by the hole.
-/// * the parent, as the hole's next sibling (where a hidden rule was
-///   inlined). The `;` is dropped from the parent.
-///
-/// Only the `;`s *we* added are removed — holes are counted in tree order and
-/// matched against `targets` — so an author's own `↙x↘;` keeps its `;`.
-fn strip_line_hole_semis(term: &Arc<QTerm>, hole_str: &str, targets: &[usize]) -> Arc<QTerm> {
-    fn is_hole(t: &QTerm, hole_str: &str) -> bool {
-        matches!(t, QTerm::Tuple { tag, .. } if &**tag == hole_str)
-    }
-    fn is_semi(t: &QTerm) -> bool {
-        matches!(t, QTerm::Tuple { tag, terms, .. } if &**tag == ";" && terms.is_empty())
-    }
-    /// Nothing but holes and blank writes: no text of the node's own.
-    fn only_holes(cmds: &[CmdOrHole]) -> bool {
-        cmds.iter().all(|c| match c {
-            CmdOrHole::Hole => true,
-            CmdOrHole::Cmd(StrCmd::Write(s)) => s.trim().is_empty(),
-            CmdOrHole::Cmd(_) => false,
-        })
-    }
-    fn walk(
-        term: &Arc<QTerm>,
-        hole_str: &str,
-        targets: &[usize],
-        ordinal: &mut usize,
-    ) -> Arc<QTerm> {
-        let QTerm::Tuple { tag, terms, cmds } = &**term else {
-            return term.clone();
-        };
-        if &**tag == hole_str {
-            *ordinal += 1;
-            return term.clone();
-        }
-        // A node of our making: `__QUILT_HOLE__;` and nothing else.
-        if terms.len() == 2
-            && is_hole(&terms[0], hole_str)
-            && is_semi(&terms[1])
-            && only_holes(cmds)
-            && targets.contains(ordinal)
-        {
-            *ordinal += 1;
-            return terms[0].clone();
-        }
-        let mut children = Vec::with_capacity(terms.len());
-        let mut new_cmds = Vec::with_capacity(cmds.len());
-        let mut it = terms.iter();
-        // Set when the child just written was a hole we gave a `;`.
-        let mut cut_semi = false;
-        for c in cmds {
-            if let CmdOrHole::Hole = c {
-                let child = it.next().expect("one term per hole");
-                if cut_semi && is_semi(child) {
-                    cut_semi = false;
-                    continue;
-                }
-                cut_semi = is_hole(child, hole_str) && targets.contains(ordinal);
-                children.push(walk(child, hole_str, targets, ordinal));
-            } else {
-                cut_semi = false;
-            }
-            new_cmds.push(c.clone());
-        }
-        tuple(tag, &children, &new_cmds)
-    }
-    let mut ordinal = 0usize;
-    walk(term, hole_str, targets, &mut ordinal)
-}
-
-/// The C++ `Language`: [`TSLanguage<CppProvider>`] plus the statement-hole
-/// retry described on [`strip_line_hole_semis`].
-#[derive(Default)]
-pub struct CppLanguage(TSLanguage<CppProvider>);
-
-impl CppLanguage {
-    /// The statement-hole parse: each hole alone on its line gets a `;`, which
-    /// is taken out of the tree again ([`strip_line_hole_semis`]). Used only
-    /// if that leaves exactly the author's text — a hole alone on a line can
-    /// also be the middle of a multi-line expression, where a `;` either
-    /// fails to parse or stays stuck in the tree — and never for a fragment
-    /// that is nothing but a hole (`cpp↖↙x↘↗`), which is an expression.
-    fn parse_line_holes(
-        &mut self,
-        ikind: Option<InnerKind>,
-        code: &[FlatNode],
-    ) -> Option<TSLanguagePost> {
-        let targets = line_hole_ordinals(code);
-        let only_a_hole = code.iter().filter(|c| c.is_hole()).count() == 1
-            && code.iter().all(|c| match c {
-                FlatNode::Str(s) => s.trim().is_empty(),
-                _ => true,
-            });
-        if targets.is_empty() || only_a_hole {
-            return None;
-        }
-        let post = self
-            .0
-            .parse_plain(ikind, &add_line_hole_semis(code, &targets))
-            .ok()?;
-        let hole_str = post.hole_str;
-        let qterm = strip_line_hole_semis(&arc(post.qterm.clone()), hole_str, &targets);
-        let squeeze = |s: &str| s.split_whitespace().collect::<String>();
-        let text: String = code
-            .iter()
-            .map(|c| match c {
-                FlatNode::Hole | FlatNode::Splice => hole_str,
-                FlatNode::Str(s) => s,
-                FlatNode::NewLine => "\n",
-            })
-            .collect();
-        if squeeze(&qterm.coparse()) != squeeze(&text) {
-            return None;
-        }
-        // Each targeted hole's position, read off the tree it now sits in: a
-        // definition directly in a file, namespace or class; a statement
-        // anywhere else (a function body, a `case`).
-        let parents = hole_parents(&qterm, hole_str);
-        let mut holes = post.holes.to_vec();
-        for &t in &targets {
-            if let (Some(h), Some(parent)) = (holes.get_mut(t), parents.get(t)) {
-                h.ikind = Some(match &**parent {
-                    "translation_unit" | "declaration_list" | "field_declaration_list" => {
-                        InnerKind::Item
-                    }
-                    _ => InnerKind::Stmt,
-                });
-            }
-        }
-        Some(TSLanguagePost {
-            qterm: (*qterm).clone(),
-            holes: holes.into(),
-            hole_str,
-        })
-    }
-}
-
-/// The tag of each hole's parent, holes in tree (= source) order.
-fn hole_parents(term: &QTerm, hole_str: &str) -> Vec<Box<str>> {
-    fn walk(term: &QTerm, hole_str: &str, out: &mut Vec<Box<str>>) {
-        let QTerm::Tuple { tag, terms, .. } = term else {
-            return;
-        };
-        for t in terms {
-            match &**t {
-                QTerm::Tuple { tag: child, .. } if &**child == hole_str => out.push(tag.clone()),
-                _ => walk(t, hole_str, out),
-            }
-        }
-    }
-    let mut out = Vec::new();
-    walk(term, hole_str, &mut out);
-    out
-}
-
-impl Language for CppLanguage {
-    type Post = TSLanguagePost;
-
-    fn parse_pre(&mut self, ikind: Option<InnerKind>, code: &[FlatNode]) -> Result<Self::Post> {
-        // Holes standing for whole statements or definitions, first: without
-        // their `;` the plain parse can still *succeed*, wrongly — a hole
-        // before `x = 1;` reads as the type of a declaration of `x` — and
-        // then the hole would be classified by that misreading.
-        if let Some(post) = self.parse_line_holes(ikind, code) {
-            return Ok(post);
-        }
-
-        let err = match self.0.parse_plain(ikind, code) {
-            Ok(post) => return Ok(post),
-            Err(e) => e,
-        };
-
-        // A bare expression, parameter, enumerator: a piece of a file rather
-        // than a file.
-        self.0.parse_fragment(code).ok_or(err)
-    }
-
-    fn arity(&self, tag: &str) -> Arity {
-        self.0.arity(tag)
-    }
-
-    fn separator(&self, tag: &str) -> Option<&'static str> {
-        self.0.separator(tag)
-    }
-
-    fn typ(&self, tag: &str) -> InnerKind {
-        self.0.typ(tag)
-    }
-
-    fn classify_term(&self, term: &QTerm) -> InnerKind {
-        self.0.classify_term(term)
-    }
-
-    fn hashbang(&self) -> Option<&'static str> {
-        self.0.hashbang()
-    }
-}
-
-impl Comments for CppLanguage {}
+/// The C++ `Language`: [`CppProvider`] plus the statement-hole retry the C
+/// family shares ([`CLikeLanguage`]).
+pub type CppLanguage = CLikeLanguage<CppProvider>;
 
 /// Boxed-`Post` form of [`CppLanguage`], for the dynamic registry.
-#[derive(Default)]
-pub struct DynCppLanguage(CppLanguage);
-
-impl Language for DynCppLanguage {
-    type Post = Box<dyn LanguagePost>;
-
-    fn parse_pre(&mut self, ikind: Option<InnerKind>, code: &[FlatNode]) -> Result<Self::Post> {
-        Ok(bx(self.0.parse_pre(ikind, code)?) as Self::Post)
-    }
-
-    fn arity(&self, tag: &str) -> Arity {
-        self.0.arity(tag)
-    }
-
-    fn separator(&self, tag: &str) -> Option<&'static str> {
-        self.0.separator(tag)
-    }
-
-    fn typ(&self, tag: &str) -> InnerKind {
-        self.0.typ(tag)
-    }
-
-    fn classify_term(&self, term: &QTerm) -> InnerKind {
-        self.0.classify_term(term)
-    }
-
-    fn hashbang(&self) -> Option<&'static str> {
-        self.0.hashbang()
-    }
-}
+pub type DynCppLanguage = DynCLikeLanguage<CppProvider>;

@@ -24,9 +24,10 @@
 //!   inside its content, which no runtime reproduces (#174, finding A2).
 
 use super::{
-    cpp_dquote_escape, cpp_uint_text, escape_html, lean_dquote_escape, mysql_squote_escape,
-    nix_dquote_escape, py_dquote_escape, sh_dquote_escape, sql_squote_escape, ts_dquote_escape,
-    Bash, Cpp, Html, Lean, LiftTo, MySql, Nix, Python, Sql, TypeScript, Wgsl, Zsh,
+    c_dquote_escape, c_uint_text, cpp_dquote_escape, escape_html, lean_dquote_escape,
+    mysql_squote_escape, nix_dquote_escape, py_dquote_escape, sh_dquote_escape, sql_squote_escape,
+    ts_dquote_escape, Bash, Cpp, Html, Lean, LiftTo, MySql, Nix, Python, Sql, TypeScript, Wgsl,
+    Zsh, C,
 };
 use crate::qterm::{leaf, sym, tb, QTerm};
 use std::sync::Arc;
@@ -1184,12 +1185,12 @@ impl LiftTo<Cpp> for isize {
 }
 impl LiftTo<Cpp> for u64 {
     fn lift_to(&self) -> Arc<QTerm> {
-        cpp_number_term(&cpp_uint_text(*self))
+        cpp_number_term(&c_uint_text(*self))
     }
 }
 impl LiftTo<Cpp> for usize {
     fn lift_to(&self) -> Arc<QTerm> {
-        cpp_number_term(&cpp_uint_text(*self as u64))
+        cpp_number_term(&c_uint_text(*self as u64))
     }
 }
 impl LiftTo<Cpp> for f32 {
@@ -1261,6 +1262,135 @@ impl<T: LiftTo<Cpp>> LiftTo<Cpp> for [T] {
     }
 }
 impl<T: LiftTo<Cpp>> LiftTo<Cpp> for Vec<T> {
+    fn lift_to(&self) -> Arc<QTerm> {
+        self.as_slice().lift_to()
+    }
+}
+/// C `3`, `-3`, `1.5`: one `number_literal` leaf, sign
+/// included, as in C++. No `i128`/`u128` impls: C has no
+/// standard 128-bit literal.
+pub fn c_number_term(text: &str) -> Arc<QTerm> {
+    leaf("number_literal", text)
+}
+impl LiftTo<C> for u8 {
+    fn lift_to(&self) -> Arc<QTerm> {
+        c_number_term(&self.to_string())
+    }
+}
+impl LiftTo<C> for u16 {
+    fn lift_to(&self) -> Arc<QTerm> {
+        c_number_term(&self.to_string())
+    }
+}
+impl LiftTo<C> for u32 {
+    fn lift_to(&self) -> Arc<QTerm> {
+        c_number_term(&self.to_string())
+    }
+}
+impl LiftTo<C> for i8 {
+    fn lift_to(&self) -> Arc<QTerm> {
+        c_number_term(&self.to_string())
+    }
+}
+impl LiftTo<C> for i16 {
+    fn lift_to(&self) -> Arc<QTerm> {
+        c_number_term(&self.to_string())
+    }
+}
+impl LiftTo<C> for i32 {
+    fn lift_to(&self) -> Arc<QTerm> {
+        c_number_term(&self.to_string())
+    }
+}
+impl LiftTo<C> for i64 {
+    fn lift_to(&self) -> Arc<QTerm> {
+        c_number_term(&self.to_string())
+    }
+}
+impl LiftTo<C> for isize {
+    fn lift_to(&self) -> Arc<QTerm> {
+        c_number_term(&self.to_string())
+    }
+}
+impl LiftTo<C> for u64 {
+    fn lift_to(&self) -> Arc<QTerm> {
+        c_number_term(&c_uint_text(*self))
+    }
+}
+impl LiftTo<C> for usize {
+    fn lift_to(&self) -> Arc<QTerm> {
+        c_number_term(&c_uint_text(*self as u64))
+    }
+}
+impl LiftTo<C> for f32 {
+    fn lift_to(&self) -> Arc<QTerm> {
+        c_number_term(&format!("{self:?}"))
+    }
+}
+impl LiftTo<C> for f64 {
+    fn lift_to(&self) -> Arc<QTerm> {
+        c_number_term(&format!("{self:?}"))
+    }
+}
+/// C `true` / `false`: keywords since C23, macros from
+/// `<stdbool.h>` before it.
+pub fn c_bool_term(b: bool) -> Arc<QTerm> {
+    if b {
+        sym("true")
+    } else {
+        sym("false")
+    }
+}
+impl LiftTo<C> for bool {
+    fn lift_to(&self) -> Arc<QTerm> {
+        c_bool_term(*self)
+    }
+}
+/// C `"s"`. The empty string has no `string_content` child.
+pub fn c_string_term(s: &str) -> Arc<QTerm> {
+    if s.is_empty() {
+        tb("string_literal").c(&sym("\"")).c(&sym("\"")).b()
+    } else {
+        tb("string_literal")
+            .c(&sym("\""))
+            .c(&leaf("string_content", &c_dquote_escape(s)))
+            .c(&sym("\""))
+            .b()
+    }
+}
+impl LiftTo<C> for str {
+    fn lift_to(&self) -> Arc<QTerm> {
+        c_string_term(self)
+    }
+}
+impl LiftTo<C> for String {
+    fn lift_to(&self) -> Arc<QTerm> {
+        c_string_term(self)
+    }
+}
+/// The container shape, with the elements as a parameter. Derived from
+/// the empty, one- and two-element samples: what surrounds the first
+/// element is the opener, what sits between two of them is the
+/// separator, and what the empty container still writes is neither.
+pub fn c_list_term(items: &[Arc<QTerm>]) -> Arc<QTerm> {
+    let mut b = tb("initializer_list");
+    b.child(&sym("{"));
+    for (i, x) in items.iter().enumerate() {
+        if i > 0 {
+            b.child(&sym(","));
+            b.write(" ");
+        }
+        b.child(x);
+    }
+    b.child(&sym("}"));
+    b.b()
+}
+impl<T: LiftTo<C>> LiftTo<C> for [T] {
+    fn lift_to(&self) -> Arc<QTerm> {
+        c_list_term(&self.iter().map(|x| x.lift_to()).collect::<Vec<_>>())
+    }
+}
+impl<T: LiftTo<C>> LiftTo<C> for Vec<T> {
     fn lift_to(&self) -> Arc<QTerm> {
         self.as_slice().lift_to()
     }

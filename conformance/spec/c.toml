@@ -1,0 +1,184 @@
+name = "c"
+display = "C"
+aliases = ["h"]
+feature = "c"
+meta_kind = "string"
+comment_prefix = "//"
+lang_src = "quilt/src/langs/c/lang.rs"
+meta_src = "quilt/src/langs/c/meta.rs"
+blurb = """
+A quotable target and a string-based host. Generate tables, typed containers \
+and whole headers at build time; as a host, a `.c.quilt` metaprogram expands \
+to plain C11 that builds the output from string literals with a few helpers \
+`quilt expand` puts at the top of the file."""
+
+# Derived from the grammar's `REPEAT` rules (#202).
+variadic = ["translation_unit", "compound_statement", "field_declaration_list", "argument_list", "initializer_list", "parameter_list"]
+not_variadic = ["binary_expression", "return_statement", "expression_statement"]
+
+lift_marker = "C"
+lift_from = ["c", "h", "cpp", "cxx", "cc", "hpp"]
+lift_from_unsupported = ["rust", "rs", "python", "py", "wgsl", "nix", "lean", "lean4", "html", "typescript", "ts", "text", "txt", "sql", "mysql", "mariadb"]
+
+[capabilities]
+quotable = {status = "supported"}
+hole-positions = {status = "supported", note = "`__QUILT_HOLE__` is a valid C identifier, so it parses unpatched in expression, type, declarator and name position. A hole alone on its line stands for a whole statement (in a function body) or definition (in a file or struct body): the parse gives it the `;` an identifier needs to be one and takes it back out of the tree (shared with C++, `langs::clike`)"}
+variadic-containers = {status = "supported"}
+kind-classification = {status = "supported"}
+lift-into = {status = "supported", note = "numbers are one signed `number_literal` (a `u` suffix above `i64::MAX`; no `i128`/`u128` impls), booleans `true`/`false` (keywords in C23, `<stdbool.h>` before), strings a `string_literal` escaped with octal rather than greedy `\\x` escapes — UTF-8 bytes for a non-ASCII control character, which C cannot name with `\\u` — and lists a braced `initializer_list`, for an initializer"}
+highlights = {status = "supported"}
+host = {status = "supported"}
+lift-from = {status = "supported", note = "`↑(x)` is `quilt_lift(x)`, a `_Generic` in the prelude that spells integers, floating values, `bool`s and strings as C literals — which are C++'s too, so it also lifts into a C++ quote"}
+reduce = {status = "unsupported", note = "no reduce backend: the string-based meta has no `QTerm` runtime to evaluate a fragment against — compute the value in ordinary C and splice it with `↙…↘`"}
+machine = {status = "unsupported", note = "no machine: C has no interpreter to keep alive, and a replay machine would recompile the whole history per feed"}
+emit = {status = "supported", note = "the functional reading of emit: `←(items, n)` is `quilt_join`, joining `n` fragments from an array (a C array does not know its length) into the surrounding container, one per line. Joined fragments keep their own indentation, not the container's"}
+pattern-match = {status = "unsupported", note = "no `pattern_tag`/`pattern_var` implementation; C fragments can still be destructured by a Rust host"}
+runnable = {status = "unsupported", note = "C is compiled, not interpreted, so there is no shebang runner: compile the expanded file and run the binary"}
+runtime-binding = {status = "unsupported", note = "string-based meta: generated code is a `const char *`, and the few helpers an expanded file calls (`quilt_cat`, `quilt_join`, `quilt_lift`) are written into it by `quilt expand` — there is no library to bind"}
+glyph-collisions = {status = "supported"}
+chain-member = {status = "supported"}
+header-comment = {status = "supported"}
+lsp = {status = "supported", note = "a host and target adapter proxying to clangd (`QUILT_LSP_CLANGD` to override), with in-process highlighting from the vendored C query; downstream diagnostics are off, since a quoted fragment is rarely a whole translation unit"}
+
+[[fragments]]
+name = "expression"
+code = "a + b * 2"
+tag = "binary_expression"
+
+[[fragments]]
+name = "call"
+code = "f(x, \"s\")"
+tag = "call_expression"
+
+[[fragments]]
+name = "statement"
+code = "return x + 1;"
+tag = "return_statement"
+
+[[fragments]]
+name = "function"
+code = "int add(int a, int b) {\n  return a + b;\n}"
+tag = "function_definition"
+
+[[fragments]]
+name = "struct"
+code = "struct point {\n  int x, y;\n};"
+tag = "translation_unit"
+
+# A directive ends with its newline. Written without one, at the end of a
+# quote, the parse supplies it (so the round trip gains a newline).
+[[fragments]]
+name = "preprocessor"
+code = "#define N 16\n"
+tag = "preproc_def"
+
+# A piece of a construct rather than a file: it parses inside the smallest
+# construct that takes it (`CProvider::fragment_wrappers`).
+[[fragments]]
+name = "parameter"
+code = "const char *name"
+tag = "parameter_declaration"
+
+[[holes]]
+name = "expression_position"
+code = "int x = @ + 1;"
+ikinds = ["expr"]
+
+[[holes]]
+name = "type_position"
+code = "struct @ *p;"
+ikinds = ["expr"]
+
+[[holes]]
+name = "statement_position"
+code = "void f(void) {\n  int x = 1;\n  @\n  g(x);\n}"
+ikinds = ["stmt"]
+
+[[holes]]
+name = "member_position"
+code = "struct s {\n  int a;\n  @\n};"
+ikinds = ["item"]
+
+[[holes]]
+name = "file_position"
+code = "#include <stdio.h>\n@\nint main(void) { return 0; }"
+ikinds = ["item"]
+
+[[holes]]
+name = "multi_line_expression"
+code = "int z = a +\n    @\n    + c;"
+ikinds = ["expr"]
+
+[[lift]]
+value = "u32:3"
+tag = "number_literal"
+text = "3"
+
+[[lift]]
+value = "i32:-7"
+tag = "number_literal"
+text = "-7"
+
+[[lift]]
+value = "f32:1.5"
+tag = "number_literal"
+text = "1.5"
+
+[[lift]]
+value = "f32:-1.5"
+tag = "number_literal"
+text = "-1.5"
+
+[[lift]]
+value = "bool:true"
+tag = "true"
+text = "true"
+
+[[lift]]
+value = "bool:false"
+tag = "false"
+text = "false"
+
+[[lift]]
+value = "str:plain"
+tag = "string_literal"
+text = '"hi"'
+
+[[lift]]
+value = "str:tricky"
+tag = "string_literal"
+text = '"a\"b\\c${d}"'
+
+# A control character is an octal escape (a `\x` escape would swallow the `b`),
+# and `??=` is broken up so no trigraph forms before C23.
+[[lift]]
+value = "str:control"
+tag = "string_literal"
+text = '"a\001b?\?=c"'
+
+[kinds]
+function_definition = "item"
+struct_specifier = "item"
+type_definition = "item"
+preproc_include = "item"
+return_statement = "stmt"
+declaration = "stmt"
+binary_expression = "expr"
+call_expression = "expr"
+
+# String-based meta, like C++, Nix and Lean.
+[meta]
+emit = "quilt_join"
+type_str = "const char *"
+name_str = "(const char *)"
+reduce_unsupported = ["", "c", "h", "cpp", "rust", "rs", "python", "py", "wgsl", "html", "nix", "lean", "bash", "zsh", "typescript", "ts"]
+# `⟨M⟩` has no spelling here: a string-based meta has no runtime to hold a
+# machine handle, so the refusal must point at the daemon in #268 (issue #273).
+spawn_error = "quilt machine serve"
+
+# How this host embeds a quote of another language, for the cross-language grid
+# (#158). `@` is replaced by `<target>↖…↗`; `lift` is how a lifted ground value
+# is spelled in *this* host's syntax — C applies every glyph as a call.
+[cross]
+wrapper = "const char *x = @;"
+lift = "↑(v)"

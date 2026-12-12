@@ -18,7 +18,7 @@ not_variadic = ["binary_expression", "return_statement", "expression_statement"]
 
 lift_marker = "Cpp"
 lift_from = ["cpp", "cxx", "cc", "hpp"]
-lift_from_unsupported = ["rust", "rs", "python", "py", "wgsl", "nix", "lean", "lean4", "html", "typescript", "ts", "text", "txt", "sql", "mysql", "mariadb"]
+lift_from_unsupported = ["rust", "rs", "python", "py", "wgsl", "nix", "lean", "lean4", "html", "typescript", "ts", "text", "txt", "sql", "mysql", "mariadb", "c"]
 
 [capabilities]
 quotable = {status = "supported"}

@@ -20,6 +20,7 @@ A cell marked with a trailing `*` is **declaration-only**: it is recorded in the
 | Language | Quotable | Holes | Variadic | Kinds | Lift in | Highlights |
 |---|---|---|---|---|---|---|
 | **Bash** | ✅ | ✅ | ✅ | ⬜ | [🟡](https://github.com/QuiltLang/quilt/issues/149) | ✅ |
+| **C** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **C++** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **HTML** | ✅ | ✅ | ✅ | ⬜ | ✅ | ✅ |
 | **Lean 4** | ✅ | [🟡](https://github.com/QuiltLang/quilt/issues/133) | ✅ | ✅ | ✅ | ✅ |
@@ -46,6 +47,7 @@ Columns:
 | Language | Host | Lift out | Reduce ↓ | Machine | Emit ← | Patterns | Runnable | Runtime |
 |---|---|---|---|---|---|---|---|---|
 | **Bash** | ✅ | ⬜ | ⬜ | ✅ | ⬜ | ⬜ | ✅ | ⬜ |
+| **C** | ✅ | ✅ | ⬜ | ⬜ | ✅ | ⬜ | ⬜ | ⬜ |
 | **C++** | ✅ | ✅ | ⬜ | ⬜ | ✅ | ⬜ | ⬜ | ⬜ |
 | **HTML** | ✅ | ⬜ | ⬜ | ✅ | ⬜ | ⬜ | ⬜ | ⬜ |
 | **Lean 4** | ✅ | ✅ | [🔵](https://github.com/QuiltLang/quilt/issues/132) | ✅ | [🔵](https://github.com/QuiltLang/quilt/issues/133) | ⬜ | ⬜ | [🔵](https://github.com/QuiltLang/quilt/issues/132) |
@@ -74,6 +76,7 @@ Columns:
 | Language | Glyphs | Chain | Header | LSP |
 |---|---|---|---|---|
 | **Bash** | ✅ | ✅ | ✅ | [🟡](https://github.com/QuiltLang/quilt/issues/154)* |
+| **C** | ✅ | ✅ | ✅ | ✅* |
 | **C++** | ✅ | ✅ | ✅ | ✅* |
 | **HTML** | ✅ | ✅ | ⬜ | [🟡](https://github.com/QuiltLang/quilt/issues/154)* |
 | **Lean 4** | [🟡](https://github.com/QuiltLang/quilt/issues/141) | ✅ | ✅ | ✅* |

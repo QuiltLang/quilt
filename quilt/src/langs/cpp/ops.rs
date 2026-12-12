@@ -17,7 +17,7 @@
 //!   of `"` and `\`, and because a raw literal may span lines: the fragment's
 //!   newlines stay real newlines in the expanded source, with the fragment's
 //!   own indentation written out inside the literal and the host's kept out
-//!   of it (see [`render`]). The one sequence a raw literal cannot hold, its
+//!   of it (see [`strhost`]). The one sequence a raw literal cannot hold, its
 //!   own terminator `)cpp"`, is split across two adjacent literals
 //!   ([`raw_escape`]).
 //! * **The first operand is always a `std::string`**, so every `+` is
@@ -31,14 +31,15 @@
 //! literal fragment is one literal, not a tower of concatenations, and a
 //! literal run is never emitted empty.
 
+use crate::langs::clike::strhost::{self, Item, Seg, Spelling};
 use crate::prelude::*;
 use crate::term::CmdOrHole;
 
 /**************************************************************/
 
-/// Tag marking a `QTerm` these helpers built as a C++ string expression.
-/// [`segments_of`] decodes such a child back into segments instead of
-/// splicing it as an opaque operand.
+/// Tag marking a `QTerm` these helpers built as a C++ string expression, so a
+/// child built here is decoded back into segments instead of being spliced as
+/// an opaque operand.
 pub const CPPSTR: &str = "_cppstr";
 
 /// The raw-string delimiter. Short, and readable as what the literal holds.
@@ -72,186 +73,100 @@ fn raw_unescape(s: &str) -> String {
     s.replace(TERMINATOR_SPLIT, TERMINATOR)
 }
 
-/// One piece of a fragment: literal text (and the line structure around it),
-/// or a host expression spliced in.
-enum Seg {
-    /// Unescaped literal text. May hold newlines (from a decoded child), which
-    /// get the current indentation prefix like a [`Seg::NewLine`].
-    Text(String),
-    NewLine,
-    Push(String),
-    Pop,
-    /// A host expression of type `std::string`.
-    Dyn(Arc<QTerm>),
-}
+/// The C++ [`Spelling`]: a `std::string` concatenation of raw literals.
+pub struct Cpp;
 
-/// Decode a [`CPPSTR`] child back into segments (see [`render`] for the shape
-/// it was written in), or treat any other term as a host expression.
-fn segments_of(child: &Arc<QTerm>, out: &mut Vec<Seg>) {
-    let QTerm::Tuple { tag, terms, cmds } = &**child else {
-        out.push(Seg::Dyn(child.clone()));
-        return;
-    };
-    if &**tag != CPPSTR {
-        out.push(Seg::Dyn(child.clone()));
-        return;
-    }
-    let mut it = terms.iter();
-    let mut inside = false;
-    for c in cmds {
-        match c {
-            CmdOrHole::Cmd(StrCmd::Write(s)) if !inside => {
-                if matches!(&**s, OPEN_FIRST | OPEN) {
-                    inside = true;
-                }
-                // Anything else outside a literal is our own punctuation:
-                // `std::string()`, ` + `, and the parentheses.
-            }
-            CmdOrHole::Cmd(StrCmd::Write(s)) if matches!(&**s, CLOSE_FIRST | CLOSE) => {
-                inside = false;
-            }
-            CmdOrHole::Cmd(StrCmd::Write(s)) => out.push(Seg::Text(raw_unescape(s))),
-            // `render` writes no line structure of its own (it materializes
-            // it into the text), so there is none to decode.
-            CmdOrHole::Cmd(_) => {}
-            CmdOrHole::Hole => out.push(Seg::Dyn(
-                it.next().expect("segments_of: one term per hole").clone(),
-            )),
+impl Spelling for Cpp {
+    const TAG: &'static str = CPPSTR;
+
+    /// Each literal run becomes one raw literal and each splice `(expr)`,
+    /// joined with ` + `; the whole is parenthesised when it is a
+    /// concatenation rather than a single literal. The first operand is
+    /// always a `std::string` — the first literal wrapped in one, or
+    /// `std::string()` when the fragment begins with a splice.
+    fn write(items: &[Item]) -> Arc<QTerm> {
+        let concat = items.iter().any(|i| matches!(i, Item::Dyn(_)));
+        let mut b = tb(CPPSTR);
+        if concat {
+            b.write(LPAREN);
         }
-    }
-}
-
-/// Write `segs` as one `std::string` expression, tagged [`CPPSTR`].
-///
-/// Each run of literal segments becomes one raw literal — none at all if the
-/// run holds no text — and each splice becomes `(expr)`. The pieces are
-/// joined with ` + `, and the whole is parenthesised when it is a
-/// concatenation rather than a single literal.
-///
-/// The fragment's line structure is *materialized* here: a newline is written
-/// as `\n` followed by the fragment's own indentation prefix, as text inside
-/// the literal, instead of as a [`StrCmd::NewLine`]. A `NewLine` would be
-/// re-indented by the *host's* prefix wherever the expression ends up — a
-/// quote inside a function body would generate every line after the first
-/// four spaces deeper, which for a Python target is an `IndentationError`.
-/// A decoded child's text already holds its own newlines, so they get this
-/// fragment's prefix on top, the order the prefix writer would have applied.
-fn render(segs: &[Seg]) -> Arc<QTerm> {
-    // Materialize the line structure: one string per literal run, one term
-    // per splice.
-    enum Item {
-        Lit(String),
-        Dyn(Arc<QTerm>),
-    }
-    let mut items: Vec<Item> = Vec::new();
-    let mut prefix: Vec<&str> = Vec::new();
-    let mut lit = String::new();
-    for s in segs {
-        match s {
-            Seg::Text(t) => {
-                let indent = prefix.concat();
-                lit.push_str(&t.replace('\n', &format!("\n{indent}")));
-            }
-            Seg::NewLine => {
-                lit.push('\n');
-                lit.push_str(&prefix.concat());
-            }
-            Seg::Push(p) => prefix.push(p),
-            Seg::Pop => {
-                prefix.pop();
-            }
-            Seg::Dyn(t) => {
-                if !lit.is_empty() {
-                    items.push(Item::Lit(std::mem::take(&mut lit)));
+        for (i, item) in items.iter().enumerate() {
+            let first = i == 0;
+            match item {
+                Item::Lit(text) => {
+                    if !first {
+                        b.write(PLUS);
+                    }
+                    b.write(if first { OPEN_FIRST } else { OPEN });
+                    // Escaped as a whole, so a terminator split across two of
+                    // the fragment's writes is still caught.
+                    b.write(&raw_escape(text));
+                    b.write(if first { CLOSE_FIRST } else { CLOSE });
                 }
-                items.push(Item::Dyn(t.clone()));
-            }
-        }
-    }
-    if !lit.is_empty() {
-        items.push(Item::Lit(lit));
-    }
-    let concat = items.iter().any(|i| matches!(i, Item::Dyn(_)));
-
-    let mut b = tb(CPPSTR);
-    if concat {
-        b.write(LPAREN);
-    }
-    for (i, item) in items.iter().enumerate() {
-        let first = i == 0;
-        match item {
-            Item::Lit(text) => {
-                if !first {
+                Item::Dyn(t) => {
+                    if first {
+                        b.write(EMPTY);
+                    }
                     b.write(PLUS);
+                    b.write(LPAREN);
+                    b.child(t);
+                    b.write(RPAREN);
                 }
-                b.write(if first { OPEN_FIRST } else { OPEN });
-                // Escaped as a whole, so a terminator split across two of the
-                // fragment's writes is still caught.
-                b.write(&raw_escape(text));
-                b.write(if first { CLOSE_FIRST } else { CLOSE });
             }
-            Item::Dyn(t) => {
-                if first {
-                    b.write(EMPTY);
+        }
+        if items.is_empty() {
+            // No text and no splice: the empty fragment.
+            b.write(EMPTY);
+        }
+        if concat {
+            b.write(RPAREN);
+        }
+        b.b()
+    }
+
+    /// A literal's text is the one write between an opening and a closing
+    /// delimiter; every other write outside a literal is our own punctuation
+    /// (`std::string()`, ` + `, the parentheses).
+    fn decode(cmds: &[CmdOrHole], terms: &[Arc<QTerm>], out: &mut Vec<Seg>) {
+        let mut it = terms.iter();
+        let mut inside = false;
+        for c in cmds {
+            match c {
+                CmdOrHole::Cmd(StrCmd::Write(s)) if !inside => {
+                    if matches!(&**s, OPEN_FIRST | OPEN) {
+                        inside = true;
+                    }
                 }
-                b.write(PLUS);
-                b.write(LPAREN);
-                b.child(t);
-                b.write(RPAREN);
+                CmdOrHole::Cmd(StrCmd::Write(s)) if matches!(&**s, CLOSE_FIRST | CLOSE) => {
+                    inside = false;
+                }
+                CmdOrHole::Cmd(StrCmd::Write(s)) => out.push(Seg::Text(raw_unescape(s))),
+                // `write` emits no line structure of its own.
+                CmdOrHole::Cmd(_) => {}
+                CmdOrHole::Hole => {
+                    out.push(Seg::Dyn(
+                        it.next().expect("decode: one term per hole").clone(),
+                    ));
+                }
             }
         }
     }
-    if items.is_empty() {
-        // No text and no splice: the empty fragment.
-        b.write(EMPTY);
-    }
-    if concat {
-        b.write(RPAREN);
-    }
-    b.b()
 }
 
-/// Segments for a tuple's `cmds`, with its children spliced at its holes.
-fn content_segs(cmds: &[CmdOrHole], children: &[Arc<QTerm>], out: &mut Vec<Seg>) {
-    let mut it = children.iter();
-    for c in cmds {
-        match c {
-            CmdOrHole::Cmd(StrCmd::Write(s)) => out.push(Seg::Text(s.to_string())),
-            CmdOrHole::Cmd(StrCmd::NewLine) => out.push(Seg::NewLine),
-            CmdOrHole::Cmd(StrCmd::Push(s)) => out.push(Seg::Push(s.to_string())),
-            CmdOrHole::Cmd(StrCmd::Pop) => out.push(Seg::Pop),
-            CmdOrHole::Hole => {
-                segments_of(it.next().expect("build_str_code: not enough children"), out);
-            }
-        }
-    }
-}
-
-/// The `std::string` expression for a tuple: its text, with children spliced at
-/// holes. This is the core of `expand_tuple`.
+/// The `std::string` expression for a tuple: its text, with children spliced
+/// at holes. This is the core of `expand_tuple`.
 pub fn build_str_code(cmds: &[CmdOrHole], children: &[Arc<QTerm>]) -> Arc<QTerm> {
-    let mut segs = Vec::new();
-    content_segs(cmds, children, &mut segs);
-    render(&segs)
+    strhost::build_str_code::<Cpp>(cmds, children)
 }
 
-/// Reconstruct a *nested* quote `lang↖<body>↗` (quote depth > 0) as text, so a
-/// later stage expands it. Best-effort: the glyphs are kept literally around
-/// the expanded body, as the other string hosts do.
+/// A nested quote, reconstructed as text for a later stage.
 pub fn build_quote_str(lang: &str, body: &Arc<QTerm>) -> Arc<QTerm> {
-    let mut segs = vec![Seg::Text(format!("{lang}↖"))];
-    segments_of(body, &mut segs);
-    segs.push(Seg::Text("↗".into()));
-    render(&segs)
+    strhost::build_quote_str::<Cpp>(lang, body)
 }
 
-/// Reconstruct a *nested* unquote `lang↙<body>↘` (one that does not reach
-/// ground) as text. Best-effort, as [`build_quote_str`].
+/// A nested unquote, reconstructed as text for a later stage.
 pub fn build_unquote_str(lang: &str, body: &Arc<QTerm>) -> Arc<QTerm> {
-    let mut segs = vec![Seg::Text(format!("{lang}↙"))];
-    segments_of(body, &mut segs);
-    segs.push(Seg::Text("↘".into()));
-    render(&segs)
+    strhost::build_unquote_str::<Cpp>(lang, body)
 }
 
 /**************************************************************/

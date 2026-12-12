@@ -49,16 +49,13 @@ quilt = {version = "0.6.0", path = "quilt", package = "quiltlang", default-featu
 # commit or force-push on a fork would silently change builds. Bump a rev here
 # deliberately when pulling in upstream grammar changes.
 tree-sitter-bash = {git = "https://github.com/QuiltLang/tree-sitter-bash.git", rev = "4e44c9fca4f64f75dbafd64d07eb3b065f15e45b"}
-# C++ needs no Quilt hole patch and no fork: `__QUILT_HOLE__` is a valid C++
+# C and C++ need no Quilt hole patch: `__QUILT_HOLE__` is a valid C/C++
 # identifier, so it parses wherever an identifier, expression, type name or
-# (as an expression statement) a statement may appear, and upstream commits its
-# generated parser. Pinned to upstream directly; move to a QuiltLang fork only
-# if a hole position ever needs a grammar change.
-tree-sitter-cpp = {git = "https://github.com/tree-sitter/tree-sitter-cpp.git", rev = "c009222808634c1014f82438d4883753516a2c24"}
-# Not a parser we compile: tree-sitter-cpp's highlight query begins
-# `; inherits: c`, so bin/sync-grammars prepends C's query (v0.24.2, the
-# version tree-sitter-cpp's package.json asks for) to make one standalone file.
-tree-sitter-c = {git = "https://github.com/tree-sitter/tree-sitter-c.git", rev = "b780e47fc780ddc8da13afa35a3f4ed5c157823d"}
+# (as an expression statement) a statement may appear. The forks are unpatched
+# for now; they exist so the pins survive upstream history rewrites and so a
+# hole position that ever needs a grammar change has somewhere to go.
+tree-sitter-c = {git = "https://github.com/QuiltLang/tree-sitter-c.git", rev = "b780e47fc780ddc8da13afa35a3f4ed5c157823d"}
+tree-sitter-cpp = {git = "https://github.com/QuiltLang/tree-sitter-cpp.git", rev = "c009222808634c1014f82438d4883753516a2c24"}
 tree-sitter-html = {git = "https://github.com/QuiltLang/tree-sitter-html.git", rev = "d81ae0f44b1e084a3383b3355c62cb6953260467"}
 # Lean needs no Quilt hole patch: `__QUILT_HOLE__` already matches Lean's
 # identifier regex, so it parses in term/tactic/name position unmodified (the

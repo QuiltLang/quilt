@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Regenerate the vendored tree-sitter parsers under quilt/grammars/<lang>/ from
-# the pinned QuiltLang/tree-sitter-* forks (and upstream tree-sitter-cpp). The
-# pins (git url + rev) live in the
+# the pinned QuiltLang/tree-sitter-* forks. The pins (git url + rev) live in the
 # workspace Cargo.toml [workspace.dependencies] — the single source of truth — so
 # bumping a grammar is: update the rev there, run this, commit quilt/grammars/.
 #
@@ -55,7 +54,7 @@ copy_src() {
   cp "$src"/tree_sitter/*.h "$dst/tree_sitter/"
 }
 
-for lang in rust python wgsl bash html zsh nix lean sql cpp; do
+for lang in rust python wgsl bash html zsh nix lean sql c cpp; do
   read -r url rev < <(pin "tree-sitter-$lang") || true
   [ -n "${url:-}" ] && [ -n "${rev:-}" ] || { echo "error: no pin for tree-sitter-$lang" >&2; exit 1; }
   echo ">> tree-sitter-$lang @ ${rev:0:9}"
@@ -65,17 +64,14 @@ for lang in rust python wgsl bash html zsh nix lean sql cpp; do
   # the languages quilt-lsp highlights through quilt::grammars::<lang>::HIGHLIGHTS_QUERY.
   # wgsl is excluded on purpose: quilt-lsp ships its own nvim-flavored wgsl query.
   case "$lang" in
-    python|html|bash|zsh|nix|lean|sql)
+    python|html|bash|zsh|nix|lean|sql|c)
       cp "$WORK/$lang/queries/highlights.scm" "$ROOT/quilt/grammars/$lang/highlights.scm" ;;
     cpp)
       # tree-sitter-cpp's query starts `; inherits: c` — the tree-sitter CLI
       # resolves that by loading tree-sitter-c's query first, and
       # tree-sitter-highlight does not, so vendor the two concatenated (C's
-      # first, at its own pin) as one standalone query.
-      read -r c_url c_rev < <(pin "tree-sitter-c") || true
-      [ -n "${c_url:-}" ] && [ -n "${c_rev:-}" ] || { echo "error: no pin for tree-sitter-c" >&2; exit 1; }
-      echo ">> tree-sitter-c @ ${c_rev:0:9} (highlights only)"
-      fetch "$WORK/c" "$c_url" "$c_rev"
+      # first, at its own pin — `c` is fetched earlier in this loop) as one
+      # standalone query.
       cat "$WORK/c/queries/highlights.scm" "$WORK/cpp/queries/highlights.scm" \
         > "$ROOT/quilt/grammars/cpp/highlights.scm" ;;
   esac

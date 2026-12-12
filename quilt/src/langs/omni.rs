@@ -6,6 +6,11 @@
 
 #[cfg(feature = "bash")]
 use super::bash::lang::{BashLanguage, DynBashLanguage};
+#[cfg(feature = "c")]
+use super::c::{
+    lang::{CLanguage, DynCLanguage},
+    meta::CMetaLanguage,
+};
 #[cfg(feature = "cpp")]
 use super::cpp::{
     lang::{CppLanguage, DynCppLanguage},
@@ -690,6 +695,8 @@ mod tests {
         let cases: &[(&str, Option<&str>, Option<&str>)] = &[
             #[cfg(feature = "bash")]
             ("bash", Some("#"), Some("#")),
+            #[cfg(feature = "c")]
+            ("c", Some("//"), Some("//")),
             #[cfg(feature = "cpp")]
             ("cpp", Some("//"), Some("//")),
             #[cfg(feature = "cpp")]
@@ -744,6 +751,7 @@ mod tests {
 define_omni! {
     languages {
         bash if "bash"   => Bash(BashLanguage, DynBashLanguage):       ["bash"];
+        c    if "c"      => C(CLanguage, DynCLanguage):                ["c", "h"];
         cpp  if "cpp"    => Cpp(CppLanguage, DynCppLanguage):          ["cpp", "cxx", "cc", "hpp"];
         html if "html"   => Html(HtmlLanguage, DynHtmlLanguage):       ["html"];
         lean if "lean"   => Lean(LeanLanguage, DynLeanLanguage):       ["lean", "lean4"];
@@ -758,6 +766,7 @@ define_omni! {
     }
     metas {
         bash if "bash"   => Bash(BashMetaLanguage):                    ["bash"];
+        c    if "c"      => C(CMetaLanguage):                          ["c", "h"];
         cpp  if "cpp"    => Cpp(CppMetaLanguage):                      ["cpp", "cxx", "cc", "hpp"];
         html if "html"   => Html(HtmlMetaLanguage):                    ["html"];
         lean if "lean"   => Lean(LeanMetaLanguage):                    ["lean", "lean4"];

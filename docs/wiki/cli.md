@@ -102,7 +102,7 @@ Expand a `.quilt` file to a temp file and run it immediately. The file's inner e
 | `.ts`     | `node --experimental-strip-types` (with a `node_modules` binding the runtime) |
 | `.bash`, `.zsh` | `bash`, `zsh` (string-based hosts)                    |
 
-The runner is read from `Language::hashbang()`. If the language does not return a hashbang (WGSL, Nix, Lean, SQL, C++), `quilt` errors. An HTML-ground file is the exception: it is a [notebook](#quilt-notebook-filehtmlquilt), and `run` prints its page.
+The runner is read from `Language::hashbang()`. If the language does not return a hashbang (WGSL, Nix, Lean, SQL, C, C++), `quilt` errors. An HTML-ground file is the exception: it is a [notebook](#quilt-notebook-filehtmlquilt), and `run` prints its page.
 
 Trailing arguments after the filename are forwarded to the script.
 

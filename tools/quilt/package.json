@@ -38,6 +38,7 @@
         "meta.embedded.block.shellscript": "shellscript",
         "meta.embedded.block.lean4": "lean4",
         "meta.embedded.block.sql": "sql",
+        "meta.embedded.block.c": "c",
         "meta.embedded.block.cpp": "cpp"
       }
     }],
@@ -68,6 +69,11 @@
           "type": "string",
           "default": "",
           "description": "Override the downstream Lean language server command for lean↖…↗ quotes (whitespace-separated; defaults to `lean --server`, but inside a Lake package `lake serve` is usually better). Sets QUILT_LSP_LEAN_SERVER for the server."
+        },
+        "quilt-lsp.clangdPath": {
+          "type": "string",
+          "default": "",
+          "description": "Override the clangd command used for .c.quilt / .cpp.quilt files and c↖…↗ / cpp↖…↗ quotes (whitespace-separated, e.g. a versioned clangd or extra flags). clangd takes its flags from the nearest compile_commands.json or compile_flags.txt. Sets QUILT_LSP_CLANGD for the server."
         },
         "quilt-lsp.trace.server": {
           "type": "string",

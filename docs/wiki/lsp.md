@@ -2,7 +2,7 @@
 
 **Crate:** `quilt-lsp/`
 
-`quilt-lsp` is a multiplexing Language Server for `.quilt` files. It sits between the editor and the language-specific downstream servers (`rust-analyzer` for Rust, pyright for Python, wgsl-analyzer for WGSL, `lean --server` for Lean, clangd for C++), handling:
+`quilt-lsp` is a multiplexing Language Server for `.quilt` files. It sits between the editor and the language-specific downstream servers (`rust-analyzer` for Rust, pyright for Python, wgsl-analyzer for WGSL, `lean --server` for Lean, clangd for C and C++), handling:
 
 1. Quilt-level syntax diagnostics (bracket errors, structure problems).
 2. Ground-language features (hover, go-to-definition, completion, document symbols, diagnostics) by projecting the `.quilt` file into a virtual plain-language document and proxying to the downstream server.
@@ -49,7 +49,7 @@ quilt-lsp  (server.rs)
 | `adapters.rs`   | Language adapters (`LanguageAdapter` / `MetaLanguageAdapter`): server commands, placeholders, fragment wrappers, comment syntax, ground prologues |
 | `code_actions.rs` | Quilt code actions, computed from the region tree alone                     |
 | `semtok.rs`     | Semantic token merging and remap                                              |
-| `tshl.rs`       | Tree-sitter semantic tokens for embedded fragments (WGSL, HTML, bash, zsh, Lean, Nix, SQL, C++) and the Python ground fallback |
+| `tshl.rs`       | Tree-sitter semantic tokens for embedded fragments (WGSL, HTML, bash, zsh, Lean, Nix, SQL, C, C++) and the Python ground fallback |
 
 The Quilt bracket syntax is read with `quilt::node::scan`, the same hand-written scanner the compiler uses (issue #254), so the server and compiler cannot disagree about where a bracket is. There is no `tree-sitter-quilt` grammar any more (#255).
 
@@ -97,12 +97,18 @@ Embedded fragment languages get one standalone server per language (a single wgs
   highlighting work; Lean diagnostics stay suppressed
   (`LeanAdapter::publishes_diagnostics` is `false`), because quoted fragments
   depend on binders and types that only the running metaprogram supplies.
-- **C++** via clangd (override with `QUILT_LSP_CLANGD`), on both sides: a
-  `.cpp.quilt` file gets a ground projection (quotes become calls to a
-  `__q__` that converts to `std::string`, declared in the projection's
-  prologue), and `cpp↖…↗` quotes are analyzed as embedded fragments.
+- **C and C++** via clangd (override with `QUILT_LSP_CLANGD`, or the
+  `quilt-lsp.clangdPath` setting), on both sides: a `.c.quilt` / `.cpp.quilt`
+  file gets a ground projection, and `c↖…↗` / `cpp↖…↗` quotes are analyzed as
+  embedded fragments. One `ClangdAdapter` serves both, differing only in the
+  prologue the ground projection declares its placeholder in: for C++ a
+  `__q__` object that can be called with anything and converts to
+  `std::string`; for C a `static const char *const __q__` plus a
+  function-like macro `__q__(...)` expanding to it, so the placeholder is the
+  host's string both bare (closing a splice block) and called (every glyph).
   Diagnostics are suppressed, as for Lean: a quoted fragment is rarely a
-  complete translation unit.
+  complete translation unit, and `⟨T⟩` projects to the placeholder, which is
+  not a type.
 - **WGSL** fragments (`wgsl↖…↗`) via wgsl-analyzer: hover, go-to-definition,
   diagnostics.
 - **Semantic tokens** — including inside `↖…↗` quotes. Embedded-language
@@ -193,7 +199,7 @@ Constraints learned while building the token pipeline (June 2026):
 | `QUILT_LSP_PYTHON_SERVER` | Override the downstream Python server command. Default: `pyright-langserver --stdio` on `PATH`.         |
 | `QUILT_LSP_WGSL_SERVER`   | Override the downstream WGSL server command. Default: `wgsl-analyzer` on `PATH`.                        |
 | `QUILT_LSP_LEAN_SERVER`   | Override the downstream Lean server command. Default: `lean --server` on `PATH` (use `lake serve` inside a Lake package). |
-| `QUILT_LSP_CLANGD`        | Override the downstream C++ server command. Default: `clangd` on `PATH`. It needs a `compile_commands.json` or `compile_flags.txt` above the file to resolve a project; without one the file is opened detached. |
+| `QUILT_LSP_CLANGD`        | Override the downstream C and C++ server command. Default: `clangd` on `PATH`. It needs a `compile_commands.json` or `compile_flags.txt` above the file to resolve a project; without one the file is opened detached. |
 | `RUST_LOG`                | `tracing` log filter; logs go to stderr.                                                                |
 
 ### VS Code settings
@@ -207,6 +213,7 @@ Set via `quilt-lsp.*` extension settings (see [Editor Setup](editor-setup.md)):
 | `quilt-lsp.pythonServerPath` | Override the Python server (sets `QUILT_LSP_PYTHON_SERVER`) |
 | `quilt-lsp.wgslServerPath`   | Override the WGSL server (sets `QUILT_LSP_WGSL_SERVER`) |
 | `quilt-lsp.leanServerPath`   | Override the Lean server (sets `QUILT_LSP_LEAN_SERVER`) |
+| `quilt-lsp.clangdPath`       | Override clangd, for C and C++ (sets `QUILT_LSP_CLANGD`) |
 | `quilt-lsp.trace.server`     | `off` \| `messages` \| `verbose`                        |
 
 ## Building and testing

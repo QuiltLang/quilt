@@ -8,7 +8,7 @@ The VS Code extension provides:
 
 - **Syntax highlighting** — TextMate grammar for the Quilt arrow-bracket syntax, with embedded Rust, Python, WGSL, HTML, shell and SQL grammars injected into annotated quotes.
 - **Arrow-glyph keybindings** — chord shortcuts for typing all Quilt Unicode operators.
-- **Language Server** — launches `quilt-lsp` for `.quilt` files; provides quilt diagnostics and code actions, plus ground-language support proxied to `rust-analyzer` (`.rs.quilt`), pyright (`.py.quilt`) and `lean --server` (`.lean.quilt`), and to wgsl-analyzer / Lean for embedded quotes.
+- **Language Server** — launches `quilt-lsp` for `.quilt` files; provides quilt diagnostics and code actions, plus ground-language support proxied to `rust-analyzer` (`.rs.quilt`), pyright (`.py.quilt`), `lean --server` (`.lean.quilt`) and clangd (`.c.quilt`, `.cpp.quilt`), and to wgsl-analyzer / Lean / clangd for embedded quotes.
 
 ### Installation
 
@@ -17,7 +17,7 @@ The extension is **QuiltLang** (`quiltlang.quiltlang`). Every release publishes 
 - **VSCodium and other Open VSX editors:** install it from [Open VSX](https://open-vsx.org/extension/quiltlang/quiltlang) (search for `QuiltLang` in the Extensions view).
 - **VS Code:** download `quiltlang-<version>.vsix` from the [latest release](https://github.com/QuiltLang/quilt/releases/latest) and run `code --install-extension quiltlang-<version>.vsix` (or **Extensions: Install from VSIX…**).
 
-You'll still need the `quilt-lsp` server on your `PATH` (plus `rust-analyzer`, `pyright-langserver`, `lean` or `wgsl-analyzer` for the languages you use) — grab the binary from the same release, or `cargo install --git https://github.com/QuiltLang/quilt quilt-lsp`.
+You'll still need the `quilt-lsp` server on your `PATH` (plus `rust-analyzer`, `pyright-langserver`, `lean`, `wgsl-analyzer` or `clangd` for the languages you use) — grab the binary from the same release, or `cargo install --git https://github.com/QuiltLang/quilt quilt-lsp`.
 
 #### From source (for development)
 
@@ -54,7 +54,7 @@ It performs the manual steps below: `cargo install --path quilt-lsp`, `npm insta
 
 4. Reload VS Code.
 
-5. Rust support also requires `rust-analyzer` (Python support needs `pyright-langserver`, Lean needs `lean`, WGSL needs `wgsl-analyzer`):
+5. Rust support also requires `rust-analyzer` (Python support needs `pyright-langserver`, Lean needs `lean`, WGSL needs `wgsl-analyzer`, C and C++ need `clangd`):
    ```sh
    rustup component add rust-analyzer
    ```
@@ -70,6 +70,7 @@ An empty override means the server's default command on `PATH` (shown in parenth
 | `quilt-lsp.pythonServerPath` | empty       | Override the Python server command (`pyright-langserver --stdio`)        |
 | `quilt-lsp.wgslServerPath`   | empty       | Override the WGSL server command (`wgsl-analyzer`)                       |
 | `quilt-lsp.leanServerPath`   | empty       | Override the Lean server command (`lean --server`; `lake serve` inside a Lake package) |
+| `quilt-lsp.clangdPath`       | empty       | Override the C and C++ server command (`clangd`, which reads flags from the nearest `compile_commands.json` / `compile_flags.txt`) |
 | `quilt-lsp.trace.server`     | `off`       | `off` \| `messages` \| `verbose` LSP tracing                             |
 
 ---

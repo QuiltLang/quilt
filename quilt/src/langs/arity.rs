@@ -67,6 +67,69 @@ pub static BASH_COMMA_SEPARATED: &[&str] = &[
     "parenthesized_expression",
 ];
 
+/// c: 40 node kind(s) the grammar gives a variable number of direct children.
+#[cfg(feature = "c")]
+pub static C: &[&str] = &[
+    "abstract_array_declarator",
+    "abstract_pointer_declarator",
+    "argument_list",
+    "array_declarator",
+    "attribute_declaration",
+    "attributed_declarator",
+    "attributed_statement",
+    "case_statement",
+    "char_literal",
+    "compound_statement",
+    "concatenated_string",
+    "declaration",
+    "declaration_list",
+    "enumerator_list",
+    "field_declaration",
+    "field_declaration_list",
+    "function_declarator",
+    "function_definition",
+    "generic_expression",
+    "gnu_asm_clobber_list",
+    "gnu_asm_expression",
+    "gnu_asm_goto_list",
+    "gnu_asm_input_operand_list",
+    "gnu_asm_output_operand_list",
+    "initializer_list",
+    "initializer_pair",
+    "parameter_declaration",
+    "parameter_list",
+    "pointer_declarator",
+    "preproc_elif",
+    "preproc_elifdef",
+    "preproc_else",
+    "preproc_if",
+    "preproc_ifdef",
+    "preproc_params",
+    "sized_type_specifier",
+    "string_literal",
+    "translation_unit",
+    "type_definition",
+    "type_descriptor",
+];
+
+/// c: 13 of those whose repeated children are separated by `,`.
+#[cfg(feature = "c")]
+pub static C_COMMA_SEPARATED: &[&str] = &[
+    "argument_list",
+    "attribute_declaration",
+    "declaration",
+    "field_declaration",
+    "generic_expression",
+    "gnu_asm_clobber_list",
+    "gnu_asm_goto_list",
+    "gnu_asm_input_operand_list",
+    "gnu_asm_output_operand_list",
+    "initializer_list",
+    "parameter_list",
+    "preproc_params",
+    "type_definition",
+];
+
 /// cpp: 65 node kind(s) the grammar gives a variable number of direct children.
 #[cfg(feature = "cpp")]
 pub static CPP: &[&str] = &[
