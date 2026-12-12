@@ -1,0 +1,7 @@
+---
+source: quilt/tests/ui.rs
+expression: rendered
+input_file: quilt/tests/ui/cpp_lift_into_python.cpp.quilt
+---
+  × cpp can't lift into "py": only homogeneous `std::to_string` — the string-
+  │ based meta has no `QTerm` runtime to build a py literal with

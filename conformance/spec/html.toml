@@ -17,7 +17,7 @@ with the page itself as the HTML machine (`quilt notebook`)."""
 # An identity host: the meta holds every quote verbatim, so it can lift from
 # nothing — a fragment of markup is already the text it stands for.
 lift_from = []
-lift_from_unsupported = ["", "html", "rust", "rs", "python", "py", "wgsl", "nix", "lean", "lean4", "bash", "zsh", "typescript", "ts", "text", "txt", "sql", "mysql", "mariadb"]
+lift_from_unsupported = ["", "html", "rust", "rs", "python", "py", "wgsl", "nix", "lean", "lean4", "bash", "zsh", "typescript", "ts", "text", "txt", "sql", "mysql", "mariadb", "cpp"]
 
 # Derived from the grammar's `REPEAT` rules (#202) — the one language whose
 # hand-written table the derivation reproduced exactly.

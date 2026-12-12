@@ -2,7 +2,7 @@
 
 **Crate:** `quilt-lsp/`
 
-`quilt-lsp` is a multiplexing Language Server for `.quilt` files. It sits between the editor and the language-specific downstream servers (`rust-analyzer` for Rust, pyright for Python, wgsl-analyzer for WGSL, `lean --server` for Lean), handling:
+`quilt-lsp` is a multiplexing Language Server for `.quilt` files. It sits between the editor and the language-specific downstream servers (`rust-analyzer` for Rust, pyright for Python, wgsl-analyzer for WGSL, `lean --server` for Lean, clangd for C++), handling:
 
 1. Quilt-level syntax diagnostics (bracket errors, structure problems).
 2. Ground-language features (hover, go-to-definition, completion, document symbols, diagnostics) by projecting the `.quilt` file into a virtual plain-language document and proxying to the downstream server.
@@ -49,13 +49,13 @@ quilt-lsp  (server.rs)
 | `adapters.rs`   | Language adapters (`LanguageAdapter` / `MetaLanguageAdapter`): server commands, placeholders, fragment wrappers, comment syntax, ground prologues |
 | `code_actions.rs` | Quilt code actions, computed from the region tree alone                     |
 | `semtok.rs`     | Semantic token merging and remap                                              |
-| `tshl.rs`       | Tree-sitter semantic tokens for embedded fragments (WGSL, HTML, bash, zsh, Lean) and the Python ground fallback |
+| `tshl.rs`       | Tree-sitter semantic tokens for embedded fragments (WGSL, HTML, bash, zsh, Lean, Nix, SQL, C++) and the Python ground fallback |
 
 The Quilt bracket syntax is read with `quilt::node::scan`, the same hand-written scanner the compiler uses (issue #254), so the server and compiler cannot disagree about where a bracket is. There is no `tree-sitter-quilt` grammar any more (#255).
 
 ## The projection
 
-The **ground projection** copies every ground-language byte verbatim and replaces each quilt construct (`↖…↗`, `↙…↘`, `↑↓←⟨T⟩⟨N⟩`) with a small placeholder that keeps the host language roughly parseable: glyphs become `__q__`, and a quote becomes the host's splice block (`{ }` in Rust, `__q__()` in Python, a list literal in Lean). Stage-0 `↙…↘` splices nested inside a quote are copied verbatim into that block (`{ a; b; }`), so the ground server resolves the names they reference and hover/go-to-definition work on spliced ground code.
+The **ground projection** copies every ground-language byte verbatim and replaces each quilt construct (`↖…↗`, `↙…↘`, `↑↓←⟨T⟩⟨N⟩`) with a small placeholder that keeps the host language roughly parseable: glyphs become `__q__`, and a quote becomes the host's splice block (`{ }` in Rust, `__q__()` in Python, a list literal in Lean, a comma expression ending in `__q__` in C++). Stage-0 `↙…↘` splices nested inside a quote are copied verbatim into that block (`{ a; b; }`), so the ground server resolves the names they reference and hover/go-to-definition work on spliced ground code.
 
 A host can also prepend a synthetic **ground prologue** so placeholders typecheck rather than merely parse: Rust adds `use quilt::prelude::*;` (the import `quilt expand` injects), Python binds `__q__` to `Any`. It is only added to files that contain quilt constructs; diagnostics landing in it, or on any other synthetic span, are dropped.
 
@@ -97,6 +97,12 @@ Embedded fragment languages get one standalone server per language (a single wgs
   highlighting work; Lean diagnostics stay suppressed
   (`LeanAdapter::publishes_diagnostics` is `false`), because quoted fragments
   depend on binders and types that only the running metaprogram supplies.
+- **C++** via clangd (override with `QUILT_LSP_CLANGD`), on both sides: a
+  `.cpp.quilt` file gets a ground projection (quotes become calls to a
+  `__q__` that converts to `std::string`, declared in the projection's
+  prologue), and `cpp↖…↗` quotes are analyzed as embedded fragments.
+  Diagnostics are suppressed, as for Lean: a quoted fragment is rarely a
+  complete translation unit.
 - **WGSL** fragments (`wgsl↖…↗`) via wgsl-analyzer: hover, go-to-definition,
   diagnostics.
 - **Semantic tokens** — including inside `↖…↗` quotes. Embedded-language
@@ -187,6 +193,7 @@ Constraints learned while building the token pipeline (June 2026):
 | `QUILT_LSP_PYTHON_SERVER` | Override the downstream Python server command. Default: `pyright-langserver --stdio` on `PATH`.         |
 | `QUILT_LSP_WGSL_SERVER`   | Override the downstream WGSL server command. Default: `wgsl-analyzer` on `PATH`.                        |
 | `QUILT_LSP_LEAN_SERVER`   | Override the downstream Lean server command. Default: `lean --server` on `PATH` (use `lake serve` inside a Lake package). |
+| `QUILT_LSP_CLANGD`        | Override the downstream C++ server command. Default: `clangd` on `PATH`. It needs a `compile_commands.json` or `compile_flags.txt` above the file to resolve a project; without one the file is opened detached. |
 | `RUST_LOG`                | `tracing` log filter; logs go to stderr.                                                                |
 
 ### VS Code settings

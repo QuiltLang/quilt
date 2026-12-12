@@ -15,6 +15,7 @@ Each language lives in its own subdirectory and contributes (at minimum) a `lang
 | [Bash, Zsh](#zsh-zsh-and-bash-bash--target-and-host) | `bash`, `zsh` | target + host | string-based | persistent shell |
 | [Nix](#nix-nix--target-and-host) | `nix` | target + host | string-based | — |
 | [Lean](#lean-lean-lean4--target-and-host) | `lean`, `lean4` | target + host | string-based | replay (`lean`) |
+| [C++](#c-cpp-cxx-cc-hpp--target-and-host) | `cpp`, `cxx`, `cc`, `hpp` | target + host | string-based | — |
 | [Text](#text-txt--target-only) | `text`, `txt` | target | identity (not registered) | — |
 
 The machine column is what `quilt repl`, notebook cells and `lang⟨M⟩` run on (`quilt/src/machine.rs`; see [Language Traits](language-traits.md#machines--running-a-language)).
@@ -587,6 +588,72 @@ expands to the Lean metaprogram `… s!"@[{attr}] theorem {name} (n : Nat) : n +
 
 ---
 
+## C++ (`cpp`, `cxx`, `cc`, `hpp`) — target *and* host
+
+**Files:** `langs/cpp/lang.rs`, `langs/cpp/meta.rs`, `langs/cpp/ops.rs`, `langs/cpp/mod.rs`
+
+C++, parsed with the upstream [`tree-sitter-cpp`](https://github.com/tree-sitter/tree-sitter-cpp) grammar, vendored unpatched and pinned in the root `Cargo.toml` — it needs no fork. (An annotation is `[a-z0-9]*`, so `c++↖…↗` is not a spelling; the four keys are.) Its highlight query begins `; inherits: c`, so `bin/sync-grammars` vendors tree-sitter-c's query in front of it as one file.
+
+### As a target
+
+The hole is `__QUILT_HOLE__`, a C++ identifier, so it parses unpatched in expression, type, declarator and name position. Two shapes need help, and `CppLanguage::parse_pre` supplies it:
+
+- **A hole alone on its line** stands for a whole statement (in a function body) or definition (in a file, namespace or class body). An identifier alone is not a statement until it has a `;`, so the parse gives each such hole one and takes it back out of the tree — keeping the result only if it writes back exactly the author's text, which is what stops a hole that is really the middle of a multi-line expression from being misread. This is tried *before* the plain parse, because without the `;` the plain parse can succeed by reading the hole as the type of the declaration on the next line.
+- **A bare expression** (`cpp↖a + ↙b↘↗`) is not a translation unit, so it is retried as the argument of a call, `q(…);`, and the call stripped off again (`CppProvider::fragment_wrappers`, which also covers a lone parameter).
+
+`LiftTo<Cpp>`: numbers lift to one `number_literal` (the grammar's token carries the sign; a `u` suffix above `i64::MAX`; no `i128`/`u128` impls, since C++ has no 128-bit literal), booleans to `true`/`false`, strings to a narrow `string_literal` (`lift::cpp_dquote_escape`: octal escapes for control characters, never the greedy `\x`, and `??` broken up so no trigraph forms), and slices/`Vec`s to a braced `initializer_list`. See `examples/cpp_struct.rs.quilt`, which generates a header from a Rust table:
+
+```rust
+struct ↙⟨N⟩(type_name)↘ {
+  ↙{
+      for (i, (ty, field, doc)) in fields.into_iter().enumerate() {
+          if i > 0 {
+              NL.←;
+          }
+          cpp↖
+              /// ↙⟨N⟩(doc)↘
+              ↙⟨N⟩(ty)↘ ↙⟨N⟩(field)↘{};
+          ↗.←;
+      }
+  }↘
+  static inline const std::vector<int> thresholds = ↙thresholds.↑↘;
+};
+```
+
+#### Gotcha: letters glued to an unquote are its annotation
+
+`pow↙n↘` is an unquote annotated with the language `pow`, not the identifier `pow` followed by a splice — the `pow` disappears. Glue with a non-letter (`pow_↙n↘`) or splice the whole name (`↙⟨N⟩(…)↘`). This bites C++ more than most targets, since building identifiers from parts is common there.
+
+### As a host (string-based meta)
+
+`CppMetaLanguage` makes C++ drive generation, string-based like Nix and Lean: there is no `QTerm` runtime, and a generated fragment is a `std::string`. C++ has no string interpolation, so a quote becomes a **concatenation**: its literal runs are raw string literals, and each host unquote `↙x↘` an operand of `+`:
+
+```cpp
+std::string field(const std::string& ty, const std::string& name) {
+    return cpp↖↙ty↘ ↙name↘;↗;
+}
+// expands to
+    return (std::string() + (ty) + R"cpp( )cpp" + (name) + R"cpp(;)cpp");
+```
+
+- **Raw string literals** (`R"cpp(…)cpp"`), because generated code is full of `"` and `\`, and because they may span lines. The fragment's own indentation is written out inside the literal, and the host's is kept out of it — a quote in a function body does not generate every line after the first four spaces deeper. The one sequence a raw literal cannot hold, `)cpp"`, is split across two adjacent literals.
+- **The first operand is always a `std::string`**, so every `+` is `std::string + …`: a spliced `std::string` or `const char*` concatenates, and a spliced `int` is a compile error instead of the pointer arithmetic `"lit" + n` would be.
+- Static sub-structure is flattened: a fully literal fragment is one literal, and a literal is never emitted empty.
+
+Every glyph is spelled as something applied to a parenthesised operand the author writes:
+
+| Glyph | Spelling | |
+|---|---|---|
+| `↑(n)` | `std::to_string(n)` | homogeneous only — the host has no runtime to build another language's literal |
+| `←(items)` | an immediately-invoked generic lambda (C++14) | joins a range of `std::string`s, one per line: the functional reading of emit, so fill a `std::vector` in an ordinary loop and hand it over. Joined items keep their own indentation, not the container's |
+| `⟨T⟩` | `std::string` | |
+| `⟨N⟩(s)` | `std::string` | the identity on strings, via the converting constructor |
+| `↓` | — | refused: no runtime to evaluate a fragment against |
+
+An expanded `.cpp.quilt` file opens with `#include <string>` (`CppMetaLanguage::prelude`) and is otherwise plain C++: compile it and run it, and it prints the code it generated. There is no shebang runner, since C++ is compiled. See `examples/cpp_host.cpp.quilt`, which specializes `pow` into unrolled functions and a dispatcher, then writes the same thing in Python.
+
+---
+
 ## Text (`txt`) — target only
 
 **Files:** `langs/text/lang.rs`, `langs/text/mod.rs`, `langs/text/meta.rs`
@@ -631,9 +698,10 @@ Each language is gated behind a Cargo feature with the same name (`quilt/Cargo.t
 ```toml
 [features]
 default = ["python", "rust", "text", "bootstrap", "wgsl", "html", "zsh", "bash",
-           "typescript", "nix", "lean", "sql", "serve"]
+           "typescript", "nix", "lean", "sql", "cpp", "serve"]
 parse = ["dep:tree-sitter", "dep:tree-sitter-language"]
 bash  = ["parse"]
+cpp   = ["parse"]   # ~26MB of vendored parser.c (upstream tree-sitter-cpp)
 html  = ["parse"]
 lean  = ["parse"]   # ~44MB of vendored parser.c — the first to turn off (issue #134)
 nix   = ["parse"]

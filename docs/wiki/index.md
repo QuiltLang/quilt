@@ -65,7 +65,7 @@ Reference material for contributors and anyone extending Quilt.
 | [QTerm IR](qterm.md) | The central `QTerm` data type and the `QTermBuilder` fluent API |
 | [Parse → Expand Pipeline](pipeline.md) | How a `.quilt` file becomes ordinary source code |
 | [Language Traits](language-traits.md) | `Language`, `LanguagePost`, `MetaLanguage` — the extension points |
-| [Concrete Languages](concrete-languages.md) | Rust, Python, TypeScript, Nix, Lean, SQL, HTML, WGSL, Bash, Zsh, Text implementations |
+| [Concrete Languages](concrete-languages.md) | Rust, Python, TypeScript, Nix, Lean, C++, SQL, HTML, WGSL, Bash, Zsh, Text implementations |
 | [Machines](../design/machines.md) | Stateful evaluators that run quoted code over time — the design behind `quilt repl` and notebooks |
 | [Multi and Omni](multi-omni.md) | The `Multi<LS,MS>` engine and the `Omni` production registry |
 | [Bootstrap](bootstrap.md) | Self-hosting: generating `meta.rs` from `mk_meta.rs.quilt` |

@@ -62,7 +62,7 @@ workspace = true
 
 [features]
 bootstrap = ["parse"]
-default = ["python", "rust", "text", "bootstrap", "wgsl", "html", "zsh", "bash", "typescript", "nix", "lean", "sql", "serve"]
+default = ["python", "rust", "text", "bootstrap", "wgsl", "html", "zsh", "bash", "typescript", "nix", "lean", "sql", "cpp", "serve"]
 # `quilt notebook --serve`: a notebook session behind a socket (`src/serve`).
 # The server is hand-written on `std::net` — the one dependency it adds is
 # JSON for the wire — but it is still a *server* in a library crate, so an
@@ -80,6 +80,10 @@ parse = [
   "dep:tree-sitter-language",
 ]
 bash = ["parse"]
+# C++'s vendored `parser.c` is ~26MB (upstream tree-sitter-cpp, which builds on
+# tree-sitter-c) — smaller than `lean`/`sql` but in the same league, so the same
+# caveat applies: turn it off if package size or C compile time matters.
+cpp = ["parse"]
 html = ["parse"]
 # Lean's vendored `parser.c` is ~44MB — by far the largest grammar we carry —
 # so this feature is the one worth turning off first if package size or C

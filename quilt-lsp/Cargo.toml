@@ -33,7 +33,7 @@ quilt = {workspace = true, features = ["parse"]}
 [features]
 # Mirror quilt's own feature flags: each enables wiring for one downstream
 # language. v1 ships only `rust`. Others are reserved extension points.
-default = ["rust", "python", "wgsl", "html", "bash", "zsh", "nix", "lean", "sql"]
+default = ["rust", "python", "wgsl", "html", "bash", "zsh", "nix", "lean", "sql", "cpp"]
 # Each language enables the matching *quilt* language, because an adapter needs
 # two things from quilt: its grammar and highlight query (`quilt::grammars`,
 # under the `parse` umbrella) and its entry in the language registry, which is
@@ -54,6 +54,7 @@ zsh = ["quilt/zsh"]
 nix = ["quilt/nix"]
 lean = ["quilt/lean"]
 sql = ["quilt/sql"]
+cpp = ["quilt/cpp"]
 
 [lints]
 workspace = true

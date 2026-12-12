@@ -1,0 +1,8 @@
+---
+source: quilt/tests/ui.rs
+expression: rendered
+input_file: quilt/tests/ui/cpp_reduce.cpp.quilt
+---
+  × cpp can't reduce `↓`: the string-based meta has no `QTerm` runtime to
+  │ evaluate a fragment — compute the value in ordinary C++ and splice it with
+  │ `↙…↘`

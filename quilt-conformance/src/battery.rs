@@ -940,8 +940,8 @@ const SQL_TRICKY: &str = "O'Hara'; DROP TABLE users; --";
 fn lift_value(marker: &str, value: &str) -> Result<Arc<QTerm>> {
     use miette::miette;
     use quilt::lift::{
-        Bash, Html, InQuotes, Lean, Nix, Python, QLiftTo as _, Raw, Rust, Sql, Text, TypeScript,
-        Wgsl, Zsh,
+        Bash, Cpp, Html, InQuotes, Lean, Nix, Python, QLiftTo as _, Raw, Rust, Sql, Text,
+        TypeScript, Wgsl, Zsh,
     };
 
     let unknown = || miette!("{marker}: no lift probe for value {value:?}");
@@ -1044,6 +1044,20 @@ fn lift_value(marker: &str, value: &str) -> Result<Arc<QTerm>> {
             "bool:false" => false.qlift_to::<TypeScript>(),
             "str:plain" => "hi".qlift_to::<TypeScript>(),
             "str:tricky" => TRICKY.qlift_to::<TypeScript>(),
+            _ => return Err(unknown()),
+        },
+        // The sign is part of C++'s `number_literal` token, so every number,
+        // negative or not, is one leaf.
+        "Cpp" => match value {
+            "u32:3" => 3u32.qlift_to::<Cpp>(),
+            "i32:-7" => (-7i32).qlift_to::<Cpp>(),
+            "f32:1.5" => 1.5f32.qlift_to::<Cpp>(),
+            "f32:-1.5" => (-1.5f32).qlift_to::<Cpp>(),
+            "bool:true" => true.qlift_to::<Cpp>(),
+            "bool:false" => false.qlift_to::<Cpp>(),
+            "str:plain" => "hi".qlift_to::<Cpp>(),
+            "str:tricky" => TRICKY.qlift_to::<Cpp>(),
+            "str:control" => "a\u{1}b??=c".qlift_to::<Cpp>(),
             _ => return Err(unknown()),
         },
         // Every value is a `text` node; no list impl, since HTML has no
@@ -1870,6 +1884,7 @@ fn highlights_query(name: &str) -> Option<&'static str> {
     use quilt::grammars;
     Some(match name {
         "bash" => grammars::bash::HIGHLIGHTS_QUERY,
+        "cpp" => grammars::cpp::HIGHLIGHTS_QUERY,
         "html" => grammars::html::HIGHLIGHTS_QUERY,
         "lean" => grammars::lean::HIGHLIGHTS_QUERY,
         "nix" => grammars::nix::HIGHLIGHTS_QUERY,

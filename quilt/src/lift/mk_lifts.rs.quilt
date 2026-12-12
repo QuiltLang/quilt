@@ -424,6 +424,20 @@ fn main() -> Result<()> {
         &rs↖&ts_dquote_escape(s)↗,
     );
 
+    ⟨//⟩ C++. Unlike TypeScript's and Lean's, this grammar's `number_literal`
+    ⟨//⟩ token carries its own sign (`-3` is one token), so integers and floats,
+    ⟨//⟩ signed or not, are all one leaf with the value's text.
+    let cpp_num_sample = descend(&cpp↖3↗, "number_literal");
+    let cpp_num = shape_with(&cpp_num_sample, &text_of(&cpp_num_sample), &text);
+    let cpp_true = descend(&cpp↖true↗, "true").↑;
+    let cpp_false = descend(&cpp↖false↗, "false").↑;
+    let cpp_str_empty = descend(&cpp↖""↗, "string_literal").↑;
+    let cpp_str = shape_with(
+        &descend(&cpp↖"s"↗, "string_literal"),
+        "s",
+        &rs↖&cpp_dquote_escape(s)↗,
+    );
+
     ⟨//⟩ HTML. Text content is a `text` node whatever the value was; the escape
     ⟨//⟩ makes it inert both there and inside a quoted attribute value.
     let html_text_sample = descend(&html↖x↗, "text");
@@ -454,6 +468,13 @@ fn main() -> Result<()> {
         descend(&ts↖1↗, "number"),
         descend(&ts↖4↗, "number"),
     );
+    ⟨//⟩ Inside a call, because a bare `{}` is a (block) statement here.
+    let cpp_list = (
+        descend(&cpp↖f({})↗, "initializer_list"),
+        descend(&cpp↖f({1, 4})↗, "initializer_list"),
+        descend(&cpp↖1↗, "number_literal"),
+        descend(&cpp↖4↗, "number_literal"),
+    );
     let sql_list = (
         descend(&sql↖()↗, "list"),
         descend(&sql↖(1, 4)↗, "list"),
@@ -465,9 +486,9 @@ fn main() -> Result<()> {
 
     let out: ⟨T⟩ = rs↖
         use super::{
-            escape_html, lean_dquote_escape, mysql_squote_escape, nix_dquote_escape,
+            cpp_dquote_escape, cpp_uint_text, escape_html, lean_dquote_escape, mysql_squote_escape, nix_dquote_escape,
             py_dquote_escape, sh_dquote_escape, sql_squote_escape, ts_dquote_escape, Bash, Html,
-            Lean, LiftTo, MySql, Nix, Python, Sql, TypeScript, Wgsl, Zsh,
+            Cpp, Lean, LiftTo, MySql, Nix, Python, Sql, TypeScript, Wgsl, Zsh,
         };
         use crate::qterm::{leaf, sym, tb, QTerm};
         use std::sync::Arc;
@@ -991,6 +1012,68 @@ fn main() -> Result<()> {
             list_impls(
                 "TypeScript",
                 &↖ts_list_term(&self.iter().map(|x| x.lift_to()).collect::<Vec<_>>())↗,
+            ).←;
+            NL.←;
+
+            ⟨//⟩ ---------------- C++ ----------------
+            ↖
+                /// C++ `3`, `-3`, `1.5`. The sign is part of the
+                /// `number_literal` token in this grammar, so every number is
+                /// one leaf. No `i128`/`u128` impls: C++ has no standard
+                /// 128-bit literal, so lifting one is a compile error in the
+                /// expanded program rather than a silent truncation.
+                pub fn cpp_number_term(text: &str) -> ⟨T⟩ {
+                    ↙cpp_num↘
+                }
+            ↗.←;
+            NL.←;
+            scalar_impls(
+                "Cpp",
+                &["u8", "u16", "u32", "i8", "i16", "i32", "i64", "isize"],
+                &↖cpp_number_term(&self.to_string())↗,
+            ).←;
+            ⟨//⟩ Above `i64::MAX` an unsuffixed decimal literal has no type, so
+            ⟨//⟩ the wide unsigned types take a `u` there (`cpp_uint_text`).
+            scalar_impls("Cpp", &["u64"], &↖cpp_number_term(&cpp_uint_text(*self))↗).←;
+            scalar_impls("Cpp", &["usize"], &↖cpp_number_term(&cpp_uint_text(*self as u64))↗).←;
+            ⟨//⟩ `{:?}` keeps the decimal point (`1.0`), so the literal stays a
+            ⟨//⟩ floating one.
+            scalar_impls("Cpp", &["f32", "f64"], &↖cpp_number_term(&format!("{self:?}"))↗).←;
+            NL.←;
+            ↖
+                /// C++ `true` / `false` — node kinds of their own.
+                pub fn cpp_bool_term(b: bool) -> ⟨T⟩ {
+                    if b {
+                        ↙cpp_true↘
+                    } else {
+                        ↙cpp_false↘
+                    }
+                }
+            ↗.←;
+            NL.←;
+            scalar_impls("Cpp", &["bool"], &↖cpp_bool_term(*self)↗).←;
+            NL.←;
+            ↖
+                /// C++ `"s"`, a narrow string literal. The empty string has no
+                /// `string_content` child, because there is no content.
+                pub fn cpp_string_term(s: &str) -> ⟨T⟩ {
+                    if s.is_empty() {
+                        ↙cpp_str_empty↘
+                    } else {
+                        ↙cpp_str↘
+                    }
+                }
+            ↗.←;
+            NL.←;
+            string_impls("Cpp", &↖cpp_string_term(self)↗).←;
+            NL.←;
+            ⟨//⟩ A braced initializer list: what a `std::vector`, an array or
+            ⟨//⟩ any aggregate is initialised from.
+            container_fn("cpp_list_term", &cpp_list).←;
+            NL.←;
+            list_impls(
+                "Cpp",
+                &↖cpp_list_term(&self.iter().map(|x| x.lift_to()).collect::<Vec<_>>())↗,
             ).←;
             NL.←;
 

@@ -24,9 +24,9 @@
 //!   inside its content, which no runtime reproduces (#174, finding A2).
 
 use super::{
-    escape_html, lean_dquote_escape, mysql_squote_escape, nix_dquote_escape, py_dquote_escape,
-    sh_dquote_escape, sql_squote_escape, ts_dquote_escape, Bash, Html, Lean, LiftTo, MySql, Nix,
-    Python, Sql, TypeScript, Wgsl, Zsh,
+    cpp_dquote_escape, cpp_uint_text, escape_html, lean_dquote_escape, mysql_squote_escape,
+    nix_dquote_escape, py_dquote_escape, sh_dquote_escape, sql_squote_escape, ts_dquote_escape,
+    Bash, Cpp, Html, Lean, LiftTo, MySql, Nix, Python, Sql, TypeScript, Wgsl, Zsh,
 };
 use crate::qterm::{leaf, sym, tb, QTerm};
 use std::sync::Arc;
@@ -1130,6 +1130,137 @@ impl<T: LiftTo<TypeScript>> LiftTo<TypeScript> for [T] {
     }
 }
 impl<T: LiftTo<TypeScript>> LiftTo<TypeScript> for Vec<T> {
+    fn lift_to(&self) -> Arc<QTerm> {
+        self.as_slice().lift_to()
+    }
+}
+/// C++ `3`, `-3`, `1.5`. The sign is part of the
+/// `number_literal` token in this grammar, so every number is
+/// one leaf. No `i128`/`u128` impls: C++ has no standard
+/// 128-bit literal, so lifting one is a compile error in the
+/// expanded program rather than a silent truncation.
+pub fn cpp_number_term(text: &str) -> Arc<QTerm> {
+    leaf("number_literal", text)
+}
+impl LiftTo<Cpp> for u8 {
+    fn lift_to(&self) -> Arc<QTerm> {
+        cpp_number_term(&self.to_string())
+    }
+}
+impl LiftTo<Cpp> for u16 {
+    fn lift_to(&self) -> Arc<QTerm> {
+        cpp_number_term(&self.to_string())
+    }
+}
+impl LiftTo<Cpp> for u32 {
+    fn lift_to(&self) -> Arc<QTerm> {
+        cpp_number_term(&self.to_string())
+    }
+}
+impl LiftTo<Cpp> for i8 {
+    fn lift_to(&self) -> Arc<QTerm> {
+        cpp_number_term(&self.to_string())
+    }
+}
+impl LiftTo<Cpp> for i16 {
+    fn lift_to(&self) -> Arc<QTerm> {
+        cpp_number_term(&self.to_string())
+    }
+}
+impl LiftTo<Cpp> for i32 {
+    fn lift_to(&self) -> Arc<QTerm> {
+        cpp_number_term(&self.to_string())
+    }
+}
+impl LiftTo<Cpp> for i64 {
+    fn lift_to(&self) -> Arc<QTerm> {
+        cpp_number_term(&self.to_string())
+    }
+}
+impl LiftTo<Cpp> for isize {
+    fn lift_to(&self) -> Arc<QTerm> {
+        cpp_number_term(&self.to_string())
+    }
+}
+impl LiftTo<Cpp> for u64 {
+    fn lift_to(&self) -> Arc<QTerm> {
+        cpp_number_term(&cpp_uint_text(*self))
+    }
+}
+impl LiftTo<Cpp> for usize {
+    fn lift_to(&self) -> Arc<QTerm> {
+        cpp_number_term(&cpp_uint_text(*self as u64))
+    }
+}
+impl LiftTo<Cpp> for f32 {
+    fn lift_to(&self) -> Arc<QTerm> {
+        cpp_number_term(&format!("{self:?}"))
+    }
+}
+impl LiftTo<Cpp> for f64 {
+    fn lift_to(&self) -> Arc<QTerm> {
+        cpp_number_term(&format!("{self:?}"))
+    }
+}
+/// C++ `true` / `false` — node kinds of their own.
+pub fn cpp_bool_term(b: bool) -> Arc<QTerm> {
+    if b {
+        sym("true")
+    } else {
+        sym("false")
+    }
+}
+impl LiftTo<Cpp> for bool {
+    fn lift_to(&self) -> Arc<QTerm> {
+        cpp_bool_term(*self)
+    }
+}
+/// C++ `"s"`, a narrow string literal. The empty string has no
+/// `string_content` child, because there is no content.
+pub fn cpp_string_term(s: &str) -> Arc<QTerm> {
+    if s.is_empty() {
+        tb("string_literal").c(&sym("\"")).c(&sym("\"")).b()
+    } else {
+        tb("string_literal")
+            .c(&sym("\""))
+            .c(&leaf("string_content", &cpp_dquote_escape(s)))
+            .c(&sym("\""))
+            .b()
+    }
+}
+impl LiftTo<Cpp> for str {
+    fn lift_to(&self) -> Arc<QTerm> {
+        cpp_string_term(self)
+    }
+}
+impl LiftTo<Cpp> for String {
+    fn lift_to(&self) -> Arc<QTerm> {
+        cpp_string_term(self)
+    }
+}
+/// The container shape, with the elements as a parameter. Derived from
+/// the empty, one- and two-element samples: what surrounds the first
+/// element is the opener, what sits between two of them is the
+/// separator, and what the empty container still writes is neither.
+pub fn cpp_list_term(items: &[Arc<QTerm>]) -> Arc<QTerm> {
+    let mut b = tb("initializer_list");
+    b.child(&sym("{"));
+    for (i, x) in items.iter().enumerate() {
+        if i > 0 {
+            b.child(&sym(","));
+            b.write(" ");
+        }
+        b.child(x);
+    }
+    b.child(&sym("}"));
+    b.b()
+}
+impl<T: LiftTo<Cpp>> LiftTo<Cpp> for [T] {
+    fn lift_to(&self) -> Arc<QTerm> {
+        cpp_list_term(&self.iter().map(|x| x.lift_to()).collect::<Vec<_>>())
+    }
+}
+impl<T: LiftTo<Cpp>> LiftTo<Cpp> for Vec<T> {
     fn lift_to(&self) -> Arc<QTerm> {
         self.as_slice().lift_to()
     }

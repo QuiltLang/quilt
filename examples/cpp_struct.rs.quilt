@@ -1,0 +1,56 @@
+#!/usr/bin/env quilt
+//! Generate a C++ header from a declarative Rust table.
+//!
+//! C++ is a target language here: it appears inside cpp quote brackets in a
+//! Rust host. Quilt parses each fragment with the vendored tree-sitter-cpp
+//! grammar, the Rust host splices values in at generation time, and
+//! .coparse() writes the tree back out as C++.
+//!
+//! Three ways a Rust value crosses into the quoted C++:
+//!
+//! * the name placeholder turns a string into an identifier (a type, a field,
+//!   a function name);
+//! * the lift operator turns a value into a C++ literal: a string becomes an
+//!   escaped string literal, a Vec a braced initializer list;
+//! * a quote emitted in a ground loop becomes one member per iteration. The
+//!   hole it fills sits alone on its line in the class body, so it stands for
+//!   whole member declarations rather than an expression. Emitted members
+//!   are not separated automatically, so a newline is emitted between them.
+
+fn main() -> Result<()> {
+    let type_name = "Reading";
+    // (C++ type, field name, doc) for each member.
+    let fields = [
+        ("double", "celsius", "temperature, in degrees C"),
+        ("int", "sensor", "which sensor took it"),
+        ("std::string", "site", "where it was taken"),
+    ];
+    let thresholds: Vec<i32> = vec![-10, 0, 25, 40];
+
+    let header = cpp↖
+        #pragma once
+        #include <string>
+        #include <vector>
+
+        // Generated from the table in cpp_struct.rs.quilt.
+        struct ↙⟨N⟩(type_name)↘ {
+          ↙{
+              for (i, (ty, field, doc)) in fields.into_iter().enumerate() {
+                  if i > 0 {
+                      NL.←;
+                  }
+                  cpp↖
+                      /// ↙⟨N⟩(doc)↘
+                      ↙⟨N⟩(ty)↘ ↙⟨N⟩(field)↘{};
+                  ↗.←;
+              }
+          }↘
+
+          static constexpr const char* kind = ↙type_name.↑↘;
+          static inline const std::vector<int> thresholds = ↙thresholds.↑↘;
+        };
+    ↗;
+
+    println!("{}", header.coparse());
+    Ok(())
+}

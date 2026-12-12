@@ -31,7 +31,7 @@ not_variadic = ["binary_expression", "identifier"]
 lift_marker = "TypeScript"
 
 lift_from = ["typescript", "ts", "html", "text", "txt"]
-lift_from_unsupported = ["rust", "rs", "python", "py", "wgsl", "nix", "lean", "lean4", "sql", "mysql", "mariadb"]
+lift_from_unsupported = ["rust", "rs", "python", "py", "wgsl", "nix", "lean", "lean4", "sql", "mysql", "mariadb", "cpp"]
 
 [capabilities]
 quotable = {status = "supported"}
