@@ -2,7 +2,7 @@
 
 Quilt lets metaprograms in any language generate and manipulate code in any other language using five Unicode arrow glyphs.
 
-The current release is **v0.6.0** — see [Release Notes](release-notes.md).
+The current release is **v0.7.0** — see [Release Notes](release-notes.md).
 
 A `.quilt` file is ordinary source code with Quilt brackets spliced in. Running `quilt expand` strips the brackets and writes plain source — no special build system required.
 
