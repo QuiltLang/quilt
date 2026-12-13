@@ -479,9 +479,13 @@ jobs:
       # 11.x, so pin to the latest before publishing.
       - name: Update npm (trusted publishing needs >= 11.5.1)
         run: npm install -g npm@latest
+      # Pinned: `latest` resolves through the GitHub API, and since wasm-pack's
+      # repo moved out of rustwasm that lookup comes back empty and the action
+      # falls back to v0.9.1, which cannot read `license.workspace = true`
+      # (the v0.7.0 npm publish failed on it). v0.15.1 is what v0.6.0 built with.
       - uses: jetli/wasm-pack-action@v0.4.0
         with:
-          version: 'latest'
+          version: 'v0.15.1'
       # `web`: a default-export `init()` + the named runtime functions, the API
       # expanded `.ts.quilt` modules import. bin/build-wasm runs wasm-pack, then
       # puts the JavaScript runtime around it (issue #306). Lands in
