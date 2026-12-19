@@ -16,6 +16,7 @@ Older releases (v0.1.0-alpha through v0.5.0) are listed on the [GitHub Releases 
 
 | Version | Date | Highlights |
 |---|---|---|
+| [v0.7.1](releases/v0.7.1.md) | 2026-12-19 | Packaging fix: `quilt-wasm` published to npm |
 | [v0.7.0](releases/v0.7.0.md) | 2026-12-13 | C and C++, as targets and string-based hosts; clangd in the language server |
 | [v0.6.0](releases/v0.6.0.md) | 2026-11-21 | Lean 4, SQL and Nix; hand-written parser; machines and live notebooks; new demos; conformance harness |
 
