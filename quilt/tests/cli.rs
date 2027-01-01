@@ -1272,3 +1272,138 @@ fn help_lists_the_subcommands() {
         assert!(s.contains(sub), "--help should mention {sub}, got:\n{s}");
     }
 }
+
+/* ── size ──────────────────────────────────────────────────────────────── */
+
+fn size_of(args: &[&str], file: &Path) -> Output {
+    quilt()
+        .arg("size")
+        .args(args)
+        .arg(file)
+        .output()
+        .expect("quilt runs")
+}
+
+/// `<bits>\t<file>`, for a plain source file as for a `.quilt` one, and the
+/// number depends on what the file holds and its language — not its path.
+#[test]
+fn size_prints_bits_and_file() {
+    let d = Dir::new("size");
+    let body = "def f(x):\n    return x + 1\n";
+    let plain = d.write("a.py", body);
+    let quilt_file = d.write("deep/er/b.py.quilt", body);
+    let (a, b) = (size_of(&[], &plain), size_of(&[], &quilt_file));
+    assert!(a.status.success(), "stderr:\n{}", stderr(&a));
+    assert!(b.status.success(), "stderr:\n{}", stderr(&b));
+    let (a, b) = (stdout(&a), stdout(&b));
+    let (bits, name) = a.trim_end().split_once('\t').expect("bits, tab, file");
+    assert_eq!(name, plain.to_str().unwrap());
+    assert!(bits.parse::<u64>().unwrap() > 0);
+    assert_eq!(b.split_once('\t').unwrap().0, bits);
+    assert_eq!(a.lines().count(), 1, "no total for one file");
+}
+
+#[test]
+fn size_totals_several_files() {
+    let dir = Dir::new("size-total");
+    let files = [
+        dir.write("a.py", "x = 1\n"),
+        dir.write("b.rs", "fn main() {}\n"),
+        dir.write("c.ts", "const x: number = 1;\n"),
+    ];
+    let output = quilt()
+        .arg("size")
+        .args(&files)
+        .output()
+        .expect("quilt runs");
+    assert!(output.status.success(), "stderr:\n{}", stderr(&output));
+    let out = stdout(&output);
+    let rows: Vec<(u64, &str)> = out
+        .lines()
+        .map(|l| l.split_once('\t').unwrap())
+        .map(|(bits, name)| (bits.parse().unwrap(), name))
+        .collect();
+    assert_eq!(rows.len(), 4);
+    assert_eq!(rows[3].1, "total");
+    assert_eq!(rows[3].0, rows[0].0 + rows[1].0 + rows[2].0);
+}
+
+#[test]
+fn size_names_mode_and_json() {
+    let d = Dir::new("size-names");
+    let long = d.write("long.py", "accumulator = 1\nprint(accumulator)\n");
+    let short = d.write("short.py", "a = 1\nb(a)\n");
+    let bits = |args: &[&str], f: &Path| -> u64 {
+        let o = size_of(args, f);
+        assert!(o.status.success(), "stderr:\n{}", stderr(&o));
+        stdout(&o).split_once('\t').unwrap().0.parse().unwrap()
+    };
+    assert_eq!(bits(&[], &long), bits(&[], &short));
+    assert_eq!(bits(&["--names", "index"], &long), bits(&[], &short));
+    assert_eq!(
+        bits(&["--names", "spelled"], &long),
+        bits(&["--names", "spelled"], &short)
+            + 8 * ("accumulator".len() + "print".len() - 2) as u64
+    );
+
+    let o = size_of(&["--json"], &long);
+    assert!(o.status.success(), "stderr:\n{}", stderr(&o));
+    let json = stdout(&o);
+    assert!(json.trim_start().starts_with('[') && json.trim_end().ends_with(']'));
+    for key in [
+        "\"file\":",
+        "\"bits\":",
+        "\"structure_bits\":",
+        "\"name_bits\":",
+        "\"literal_bits\":",
+        "\"nodes\":",
+        "\"name_occurrences\":3",
+        "\"distinct_names\":2",
+        "\"literal_bytes\":1",
+    ] {
+        assert!(json.contains(key), "{key} missing from {json}");
+    }
+    assert!(json.contains(&format!("\"bits\":{}", bits(&[], &long))));
+}
+
+/// A file that cannot be measured is an error, never a zero — and the files
+/// beside it are still measured, with no total for a sum with a hole in it.
+#[test]
+fn size_of_a_file_that_does_not_parse_is_an_error() {
+    let d = Dir::new("size-bad");
+    let ok = d.write("ok.py", "x = 1\n");
+    let bad = d.write("bad.py", "def f(:\n");
+    let unknown = d.write("notes.nolang", "x\n");
+    let missing = d.0.join("missing.py");
+    for f in [&bad, &unknown, &missing] {
+        let o = size_of(&[], f);
+        assert_eq!(o.status.code(), Some(1), "{}", f.display());
+        assert_eq!(stdout(&o), "", "{}: nothing on stdout", f.display());
+    }
+    let o = quilt()
+        .arg("size")
+        .args([&ok, &bad])
+        .output()
+        .expect("quilt runs");
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(stdout(&o).lines().count(), 1, "the good file, and no total");
+    assert!(stderr(&o).contains("1 of 2 file(s) could not be measured"));
+}
+
+/// A plain source file is not Quilt: an arrow in one of its strings is three
+/// bytes of string. In a `.quilt` file the same arrows are a quote.
+#[test]
+fn size_reads_a_plain_file_as_plain() {
+    let d = Dir::new("size-plain");
+    let bits = |f: &Path| -> u64 {
+        let o = size_of(&[], f);
+        assert!(o.status.success(), "stderr:\n{}", stderr(&o));
+        stdout(&o).split_once('\t').unwrap().0.parse().unwrap()
+    };
+    let arrows = bits(&d.write("a.py", "s = '↖↗'\n"));
+    let letters = bits(&d.write("b.py", "s = 'abcdef'\n"));
+    assert_eq!(arrows, letters, "two glyphs are six bytes");
+    // A shebang says how to run the file and is not part of the program.
+    let script = bits(&d.write("c.py", "#!/usr/bin/env python3\ns = 'abcdef'\n"));
+    assert_eq!(script, letters);
+}

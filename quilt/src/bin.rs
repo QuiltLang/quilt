@@ -37,6 +37,8 @@ enum Commands {
     Run(RunArgs),
     /// Validate .quilt files without writing output
     Check(CheckArgs),
+    /// How big files are, in bits, whatever their names are spelled like
+    Size(SizeArgs),
     /// Interactive machine session: each line is Quilt source, expanded and
     /// fed to the ground language's default machine
     Repl(ReplArgs),
@@ -164,6 +166,29 @@ struct CheckArgs {
     multi: MultiOptions,
 }
 
+#[derive(Debug, Clone, Copy, Default, ValueEnum)]
+enum NamesOption {
+    /// A name costs its index among the names seen so far: renaming is free
+    #[default]
+    Index,
+    /// As `index`, and a name's first occurrence also costs its spelling
+    Spelled,
+}
+
+#[derive(Args, Debug)]
+struct SizeArgs {
+    /// Files to measure: .quilt files, or plain source (foo.py, foo.rs, …)
+    #[clap(required = true)]
+    filenames: Vec<String>,
+    /// What a name costs. `index` is only sound where the running program
+    /// cannot read its own names back
+    #[clap(long, default_value_t, value_enum)]
+    names: NamesOption,
+    /// Print each file's breakdown as JSON
+    #[clap(long)]
+    json: bool,
+}
+
 #[derive(Args, Debug)]
 struct ReplArgs {
     /// Language chain, as in a file stem: `py`, or `wgsl.py` (rightmost is
@@ -205,6 +230,7 @@ fn main() -> Result<()> {
         (Some(Commands::Expand(args)), _) => expand(args),
         (Some(Commands::Run(args)), _) | (None, Some(args)) => run(args),
         (Some(Commands::Check(args)), _) => check(args),
+        (Some(Commands::Size(args)), _) => size(args),
         (Some(Commands::Repl(args)), _) => repl(args),
         (Some(Commands::Notebook(args)), _) => notebook(args),
         (Some(Commands::Clean), _) => clean(),
@@ -417,6 +443,89 @@ fn check_file(filename: &str, multi: &MultiOptions) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// `quilt size`: each file's size in bits (`quilt::size`, docs/wiki/size.md),
+/// one `<bits>\t<file>` line per file and a total when there are several.
+/// A file that cannot be measured is an error, never a zero: every file is
+/// tried, and no total is printed for a sum with a hole in it.
+fn size(args: &SizeArgs) -> Result<()> {
+    let options = quilt::size::Options {
+        names: match args.names {
+            NamesOption::Index => quilt::size::Names::Index,
+            NamesOption::Spelled => quilt::size::Names::Spelled,
+        },
+    };
+    let mut sizes = Vec::with_capacity(args.filenames.len());
+    let mut failures = 0;
+    for filename in &args.filenames {
+        match size_file(filename, options) {
+            Ok(size) => sizes.push((filename, size)),
+            Err(report) => {
+                failures += 1;
+                eprintln!("{filename}: {report:?}");
+            }
+        }
+    }
+    if args.json {
+        let rows: Vec<String> = sizes
+            .iter()
+            .map(|(filename, size)| {
+                let size = size.to_json();
+                format!("  {{\"file\":{},{}", json_string(filename), &size[1..])
+            })
+            .collect();
+        println!("[\n{}\n]", rows.join(",\n"));
+    } else {
+        for (filename, size) in &sizes {
+            println!("{}\t{filename}", size.bits);
+        }
+        if failures == 0 && sizes.len() > 1 {
+            let total: u64 = sizes.iter().map(|(_, size)| size.bits).sum();
+            println!("{total}\ttotal");
+        }
+    }
+    if failures > 0 {
+        return Err(miette!(
+            "{failures} of {} file(s) could not be measured",
+            args.filenames.len()
+        ));
+    }
+    Ok(())
+}
+
+fn size_file(filename: &str, options: quilt::size::Options) -> Result<quilt::size::Size> {
+    let (path, stem) = resolve_stem(filename)?;
+    let input = fs::read_to_string(&path).into_diagnostic()?;
+    // A shebang says how to run the file and is no part of the program.
+    let input = strip_shebang(&input);
+    let multi = Omni::default();
+    let chain = lang_chain(&multi, &stem);
+    // A plain source file has no Quilt in it: an arrow in one of its strings
+    // is a character, not an operator.
+    let size = if path.extension().is_some_and(|ext| ext == "quilt") {
+        quilt::size::of_source(input, &chain, &options)
+    } else {
+        quilt::size::of_plain_source(input, chain[0], &options)
+    };
+    size.map_err(|e| e.with_source_code(NamedSource::new(filename, input.to_owned())))
+}
+
+/// `s` as a JSON string.
+fn json_string(s: &str) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if u32::from(c) < 0x20 => write!(out, "\\u{:04x}", u32::from(c)).unwrap(),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
 
 /// Where a file's language chain comes from: the *resolved* file's own name,
