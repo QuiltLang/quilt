@@ -27,6 +27,10 @@ pub mod qterm;
 // is its own feature — on by default, off for anyone embedding the library.
 #[cfg(feature = "serve")]
 pub mod serve;
+// How big a piece of code is, whatever its names (`quilt size`). Asks each
+// language's grammar which tokens it fixes, so it needs the parsers.
+#[cfg(feature = "parse")]
+pub mod size;
 pub mod strcmd;
 pub mod term;
 #[cfg(feature = "parse")]

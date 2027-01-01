@@ -91,6 +91,24 @@ quilt check bin/issues       # an extension-less `#!/usr/bin/env quilt` script
 
 `bin/check-examples` checks `examples/**/*.quilt` plus every `#!/usr/bin/env quilt` script under `bin/`, which is what keeps the entry points from rotting.
 
+### `quilt size <file>…`
+
+Prints how big each file is, in bits: `<bits>\t<file>` per file, and a `total` line when there are several. The measure does not change when identifiers are renamed, charges a literal for the bytes it holds, and ignores comments and layout; see [Size](size.md) for the rules and for what it is not.
+
+```sh
+quilt size src/main.rs
+quilt size examples/*.quilt
+quilt size --names spelled --json gcd.py
+```
+
+It takes plain source files (`foo.py`, `foo.rs`, `foo.ts`, …) as well as `.quilt` files, with the language chain read off the file name as `check` reads it. A `.quilt` file is measured as written, not as expanded. A plain file has no Quilt in it, so an arrow in one of its strings is a character.
+
+Options:
+- `--names <index|spelled>` — what a name costs: its index among the names seen so far (the default), or that and its spelling the first time. `index` is only sound where the running program cannot read its own names.
+- `--json` — an array with one object per file: `file`, `bits`, and the breakdown (`structure_bits`, `name_bits`, `literal_bits`, `nodes`, `name_occurrences`, `distinct_names`, `literal_bytes`).
+
+A file that does not parse, or whose language has no grammar here, is an error: every file is still tried, no total is printed, and the exit status is non-zero.
+
 ### `quilt run <file.rs.quilt> [args…]`
 
 Expand a `.quilt` file to a temp file and run it immediately. The file's inner extension determines the runner:

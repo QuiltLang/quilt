@@ -51,6 +51,7 @@ The five operators — quote `↖↗`, unquote `↙↘`, lift `↑`, reduce `↓
 | Page | What it covers |
 |------|----------------|
 | [CLI & Scripts](cli.md) | `quilt expand`, `quilt run`, and the `bin/` helper scripts |
+| [Size](size.md) | `quilt size` — how big a piece of code is, in bits, whatever its names are spelled like |
 | [Python Bindings](python-bindings.md) | `quilt_python` — the PyO3 runtime for `.py.quilt` files |
 | [Quilt LSP](lsp.md) | `quilt-lsp` — the multiplexing Language Server |
 | [Editor Setup](editor-setup.md) | VS Code extension, keybindings, and `tools/quilt` |

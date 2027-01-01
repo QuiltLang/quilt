@@ -71,6 +71,11 @@ quilt expand path/to/shaders.wgsl.rs.quilt   # language chain, see below
 # Validate .quilt files (parse + expand, no output written) — for CI / pre-commit
 quilt check path/to/file.rs.quilt path/to/other.py.quilt
 
+# How big files are, in bits (docs/wiki/size.md): unchanged by renaming
+# identifiers, literals charged by the byte, comments and layout free. Takes
+# plain source files as well as .quilt ones, which are measured as written.
+quilt size path/to/file.py path/to/gen.rs.quilt   # --names spelled, --json
+
 # Run a .quilt file directly. `run` is the default subcommand, so it can be
 # omitted (which is what makes the `#!/usr/bin/env quilt` shebang work).
 # Defaults to the Omni (production) multi; pass `-m bootstrap` for the bootstrap one.
